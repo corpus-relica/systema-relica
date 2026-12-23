@@ -109,6 +109,23 @@ export function namedUpdateDeniedMessage(
 }
 
 /**
+ * The refusal of a fact that names a thing the caller can't see. It repeats
+ * only the UID that was sent, and is the same whether the thing is hidden, has
+ * no definition or doesn't exist. Not a denial (`isDenialMessage`): Portal
+ * answers it as 422.
+ */
+export function unavailableMessage(uid: string): string {
+  return `${uid} is unavailable`;
+}
+
+/** Whether `message` is `unavailableMessage` of some UID. */
+export function isUnavailableMessage(message: unknown): boolean {
+  return (
+    typeof message === "string" && /^(\d+|#\S+) is unavailable$/.test(message)
+  );
+}
+
+/**
  * Whether `message` is one of Archivist's denials: the opaque ones, the
  * admin refusal, or an update denial naming a visible collection.
  */

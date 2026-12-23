@@ -117,6 +117,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
         THING,
         "research and development",
       ),
+      null,
     );
     expect(result).toEqual({ isValid: true, message: "" });
   });
@@ -124,6 +125,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
   it('accepts a code on a thing that can\'t play role 1 "code"', async () => {
     const result = await service.simpleValidateBinaryFact(
       fact(COUNTRY, "971", "1983", "is a code for", COUNTRY, "AFN"),
+      null,
     );
     expect(result).toEqual({ isValid: true, message: "" });
   });
@@ -131,6 +133,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
   it("still checks the rh name of a name fact", async () => {
     const result = await service.simpleValidateBinaryFact(
       fact(THING, "R&D", "1982", "is an abbreviation of", THING, "R and D"),
+      null,
     );
     expect(result).toMatchObject({ isValid: false, field: "rh" });
   });
@@ -145,6 +148,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
         THING,
         "research and development",
       ),
+      null,
     );
     expect(result).toMatchObject({ isValid: false, field: "lh" });
     expect(result.message).toContain('accepted names: ["chlorine corrosion"]');
@@ -160,6 +164,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
         THING,
         "research and development",
       ),
+      null,
     );
     expect(result).toMatchObject({ isValid: false, field: "lh" });
   });
@@ -174,6 +179,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
         THING,
         "research and development",
       ),
+      null,
     );
     expect(result).toMatchObject({ isValid: false, field: "role1" });
   });

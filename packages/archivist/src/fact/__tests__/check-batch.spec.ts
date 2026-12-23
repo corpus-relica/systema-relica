@@ -1,11 +1,10 @@
 import { FactService } from "../fact.service";
 import { storedFactsQuery } from "../duplicates";
+import { seenDefinitionsQuery } from "../visibility-access";
 import { Uid } from "@relica/types";
 
-/**
- * The one check behind fact:submitBatch, the fact:validateBatch dry run
- * (#1105) and the method dry runs' verdict (#1265).
- */
+const SEEN = ["1146", "1190", "730044", "2001", "2002"];
+
 describe("FactService.checkBatch", () => {
   const names: Record<Uid, string> = {
     730044: "physical object",
@@ -15,7 +14,6 @@ describe("FactService.checkBatch", () => {
   let validate: jest.Mock;
   let service: FactService;
 
-  // A new kind (temporary UID 1) with its supertype; rh name left blank.
   const draft = () => ({
     lh_object_uid: "1",
     lh_object_name: "teapot",
@@ -41,7 +39,7 @@ describe("FactService.checkBatch", () => {
 
   it("fills in missing names from UIDs before validating", async () => {
     const facts = [draft()];
-    await expect(service.checkBatch(facts)).resolves.toEqual({
+    await expect(service.checkBatch(facts, null)).resolves.toEqual({
       valid: true,
       validationErrors: [],
     });
@@ -50,7 +48,6 @@ describe("FactService.checkBatch", () => {
       rel_type_name: "is a specialization of",
       rh_object_name: "physical object",
     });
-    // In place: callers that must keep their facts pass copies.
     expect(facts[0]).toHaveProperty("rh_object_name", "physical object");
   });
 
@@ -63,7 +60,7 @@ describe("FactService.checkBatch", () => {
       message: "name mismatch",
     });
 
-    const result = await service.checkBatch([draft(), draft()]);
+    const result = await service.checkBatch([draft(), draft()], null);
 
     expect(result).toEqual({
       valid: false,
@@ -87,7 +84,7 @@ describe("FactService.checkBatch", () => {
       .mockRejectedValueOnce(new Error("no required role"))
       .mockResolvedValueOnce({ isValid: true });
 
-    const result = await service.checkBatch([draft(), draft()]);
+    const result = await service.checkBatch([draft(), draft()], null);
 
     expect(result.valid).toBe(false);
     expect(result.validationErrors).toEqual([
@@ -97,6 +94,37 @@ describe("FactService.checkBatch", () => {
         message: "Validation error: no required role",
       }),
     ]);
+  });
+
+  it("refuses a fact that names an unavailable thing for that alone, by its own index", async () => {
+    (service as any).graphService = {
+      execQuery: jest.fn(async (sql: string) =>
+        sql === seenDefinitionsQuery ? SEEN.map((uid) => ({ uid })) : [],
+      ),
+    };
+    validate.mockResolvedValue({ isValid: false, message: "name mismatch" });
+
+    const hidden = { ...draft(), rh_object_uid: "1000000009", uom_uid: "77" };
+    const result = await service.checkBatch([hidden, draft()], ["500"]);
+
+    expect(result.message).toBe(
+      "Batch validation failed: 2 of 2 facts failed validation",
+    );
+    expect(
+      [...result.validationErrors]
+        .sort((a, b) => a.index - b.index)
+        .map(({ index, field, message, expected }) => ({
+          index,
+          field,
+          message,
+          expected,
+        })),
+    ).toEqual([
+      { index: 0, field: "rh", message: "1000000009 is unavailable" },
+      { index: 1, field: undefined, message: "name mismatch" },
+    ]);
+    expect(validate).toHaveBeenCalledTimes(1);
+    expect(hidden).not.toHaveProperty("rh_object_name");
   });
 
   describe("duplicates (#810)", () => {
@@ -110,25 +138,27 @@ describe("FactService.checkBatch", () => {
     });
 
     it("isn't looked for without the caller's collections", async () => {
-      const result = await service.checkBatch([draft(), draft()]);
+      const result = await service.checkBatch([draft(), draft()], null);
       expect(result).toEqual({ valid: true, validationErrors: [] });
     });
 
     it("reports a fact given twice, and one that exists where the caller can see it", async () => {
       const execQuery = jest.fn(async (sql: string) =>
-        sql !== storedFactsQuery
-          ? []
-          : [
-              {
-                idx: 1,
-                fact_uid: "2000000254",
-                lh_object_uid: "2001",
-                rh_object_uid: "2002",
-                lh_object_name: "Marc's living room",
-                rel_type_name: "is a part of",
-                rh_object_name: "Apt 302",
-              },
-            ],
+        sql === seenDefinitionsQuery
+          ? SEEN.map((uid) => ({ uid }))
+          : sql !== storedFactsQuery
+            ? []
+            : [
+                {
+                  idx: 1,
+                  fact_uid: "2000000254",
+                  lh_object_uid: "2001",
+                  rh_object_uid: "2002",
+                  lh_object_name: "Marc's living room",
+                  rel_type_name: "is a part of",
+                  rh_object_name: "Apt 302",
+                },
+              ],
       );
       (service as any).graphService = { execQuery };
 
@@ -156,7 +186,6 @@ describe("FactService.checkBatch", () => {
           }),
         ],
       });
-      // Only facts whose UIDs all exist are looked up, in the caller's view.
       const [, params] = (
         execQuery.mock.calls as unknown as [string, unknown[]][]
       ).find(([sql]) => sql === storedFactsQuery)!;

@@ -223,7 +223,8 @@ export class MethodRuntimeService {
         ),
       {
         timeoutMs: INVOKE_TIME_LIMIT_MS,
-        verify: (resolved) => this.assertWritesAccepted(resolved),
+        verify: (resolved) =>
+          this.assertWritesAccepted(resolved, visibleCollections),
       },
     );
   }
@@ -234,14 +235,17 @@ export class MethodRuntimeService {
    * COMMIT would keep them; a fact created and deleted in the same run has
    * no row and isn't checked. A check that fails outright refuses too.
    */
-  private async assertWritesAccepted(resolved: ResolvedResult): Promise<void> {
+  private async assertWritesAccepted(
+    resolved: ResolvedResult,
+    visible: Uid[],
+  ): Promise<void> {
     const raw: any = (resolved as any)?.raw ?? resolved;
     const uids = unique(raw?.createdFacts ?? []);
     const rows = await this.readFactRows(uids);
     const created = uids
       .filter((uid) => rows.has(uid))
       .map((uid) => rows.get(uid)!);
-    const validation = await this.verdictOf(created);
+    const validation = await this.verdictOf(created, visible);
     if (!validation.valid) throw new MethodWritesRefused(validation);
   }
 
@@ -568,7 +572,7 @@ export class MethodRuntimeService {
           returnMap: (resolved as any).returnMap ?? rawResult.returnMap,
           wouldCreate: created,
           deletedUids: unique(rawResult.deletedFacts ?? []),
-          validation: await this.verdictOf(created),
+          validation: await this.verdictOf(created, visibleCollections),
         };
       });
 
@@ -910,7 +914,7 @@ export class MethodRuntimeService {
       madeRows,
       created,
       deletedBefore,
-      validation: await this.verdictOf(created),
+      validation: await this.verdictOf(created, caller.visibleCollections),
       ...(failedStep
         ? {}
         : {
@@ -939,6 +943,7 @@ export class MethodRuntimeService {
    */
   private async verdictOf(
     rows: Record<string, unknown>[],
+    visible: Uid[],
   ): Promise<DryRunValidation> {
     if (rows.length === 0) {
       return { valid: true, validationErrors: [], checked: 0 };
@@ -946,6 +951,7 @@ export class MethodRuntimeService {
     try {
       const check = await this.factService.checkBatch(
         rows.map((row) => ({ ...row })),
+        visible,
       );
       return {
         ...check,

@@ -8,7 +8,7 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
   };
 
   let factService: Record<
-    "assertCreatesAllowed" | "checkBatch" | "submitBinaryFacts",
+    "assertMayStore" | "checkBatch" | "submitBinaryFacts",
     jest.Mock
   >;
   let handlers: FactHandlers;
@@ -23,7 +23,7 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
 
   beforeEach(() => {
     factService = {
-      assertCreatesAllowed: jest.fn(async () => undefined),
+      assertMayStore: jest.fn(async () => undefined),
       checkBatch: jest
         .fn()
         .mockResolvedValue({ valid: true, validationErrors: [] }),
@@ -32,9 +32,12 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
     handlers = new FactHandlers(factService as any, {} as any);
   });
 
-  it("validates without writing, and needs no caller scope", async () => {
+  it("validates without writing", async () => {
     await expect(
-      handlers.handleFactValidateBatch({ facts: [draft()] }, {} as any),
+      handlers.handleFactValidateBatch(
+        { facts: [draft()], visibleCollections: [] },
+        {} as any,
+      ),
     ).resolves.toEqual({ valid: true, validationErrors: [] });
     expect(factService.checkBatch).toHaveBeenCalledTimes(1);
     expect(factService.submitBinaryFacts).not.toHaveBeenCalled();
@@ -42,7 +45,10 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
 
   it("checks the same facts as submit, as copies", async () => {
     const dryRun = [draft()];
-    await handlers.handleFactValidateBatch({ facts: dryRun }, {} as any);
+    await handlers.handleFactValidateBatch(
+      { facts: dryRun, visibleCollections: ["500"] },
+      {} as any,
+    );
     await handlers.handleFactSubmitBatch(
       { facts: [draft()], callerScope: scope },
       {} as any,
@@ -63,7 +69,7 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
     factService.checkBatch.mockResolvedValue(rejection);
 
     const dryRun = await handlers.handleFactValidateBatch(
-      { facts: [draft()] },
+      { facts: [draft()], visibleCollections: ["500"] },
       {} as any,
     );
     const submit = await handlers.handleFactSubmitBatch(
@@ -90,20 +96,24 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
     expect(factService.checkBatch).not.toHaveBeenCalled();
   });
 
-  it("looks for duplicates in the collections the caller sends (#810)", async () => {
+  it("refuses a check without the caller's collections", async () => {
+    await expect(
+      handlers.handleFactValidateBatch({ facts: [draft()] }, {} as any),
+    ).rejects.toThrow("visibleCollections is required");
+    await expect(
+      handlers.handleFactValidate(draft(), {} as any),
+    ).rejects.toThrow("visibleCollections is required");
+    expect(factService.checkBatch).not.toHaveBeenCalled();
+  });
+
+  it("checks, and looks for duplicates, in the collections the caller sends (#810)", async () => {
     await handlers.handleFactValidateBatch(
       { facts: [draft()], visibleCollections: ["500", "600"] },
       {} as any,
     );
     expect(factService.checkBatch.mock.calls[0].slice(1)).toEqual([
-      null,
       ["500", "600"],
-    ]);
-
-    await handlers.handleFactValidateBatch({ facts: [draft()] }, {} as any);
-    expect(factService.checkBatch.mock.calls[1].slice(1)).toEqual([
-      null,
-      undefined,
+      ["500", "600"],
     ]);
   });
 
@@ -112,7 +122,10 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
       { facts: [draft()], visibleCollections: [500, "600", "", "0", null] },
       {} as any,
     );
-    expect(factService.checkBatch.mock.calls[0][2]).toEqual(["600"]);
+    expect(factService.checkBatch.mock.calls[0].slice(1)).toEqual([
+      ["600"],
+      ["600"],
+    ]);
   });
 
   it("submit refuses duplicates in the caller's own view (#810)", async () => {

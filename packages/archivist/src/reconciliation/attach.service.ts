@@ -101,6 +101,7 @@ export class AttachService {
     const { facts } = await this.factService.submitBinaryFacts(
       [{ ...preview.fact, author: request.author }],
       scope,
+      [preview.fact.lh_object_uid],
     );
     await this.forgetRootlessKinds();
     this.logger.log(

@@ -775,12 +775,12 @@ export class ArchivistService {
 
   /**
    * Answers Archivist's verdict on these facts, writing nothing. Never throws:
-   * the status is "unavailable" when the check can't run. Given the caller's
-   * collections, it reports facts that already exist there.
+   * the status is "unavailable" when the check can't run. `visibleCollections`
+   * are the caller's.
    */
   async checkFacts(
     facts: any[],
-    visibleCollections?: Uid[],
+    visibleCollections: Uid[],
   ): Promise<PreviewFactCheck> {
     try {
       const result = await this.archivistClient.validateFactBatch(

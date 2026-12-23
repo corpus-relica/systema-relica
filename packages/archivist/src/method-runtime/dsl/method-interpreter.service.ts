@@ -555,14 +555,20 @@ export class MethodInterpreterService {
             const uid: Uid | undefined = Array.isArray(val) ? val[0] : val;
             // An empty list has no first item: the variable stays unbound.
             if (uid === undefined) continue;
-            const names = await ctx.gellishBaseService.getNames(uid);
+            const names = await ctx.gellishBaseService.getNames(
+              uid,
+              ctx.visibleCollections,
+            );
             const name = names?.[0] ?? uid;
             refs.set(capVar, { uid, name });
           }
         } else if (step.varName) {
           const capturedUid = this.extractCapturedUid(callResult);
           if (capturedUid !== undefined) {
-            const names = await ctx.gellishBaseService.getNames(capturedUid);
+            const names = await ctx.gellishBaseService.getNames(
+              capturedUid,
+              ctx.visibleCollections,
+            );
             const capturedName = names?.[0] ?? capturedUid;
             refs.set(step.varName, { uid: capturedUid, name: capturedName });
           } else {
@@ -704,7 +710,9 @@ export class MethodInterpreterService {
     if (nameLookups.size > 0) {
       const lookupEntries = Array.from(nameLookups.entries());
       const nameResults = await Promise.all(
-        lookupEntries.map(([, uid]) => ctx.gellishBaseService.getNames(uid)),
+        lookupEntries.map(([, uid]) =>
+          ctx.gellishBaseService.getNames(uid, ctx.visibleCollections),
+        ),
       );
 
       for (let i = 0; i < lookupEntries.length; i++) {
@@ -808,6 +816,7 @@ export class MethodInterpreterService {
               binding.classifyRelUid,
               classifyUid,
               ref.name,
+              ctx.visibleCollections,
             );
 
           if (existingUid != null) {
@@ -1598,7 +1607,9 @@ export class MethodInterpreterService {
           const nameMap = new Map<Uid, string>();
           if (uids.length > 0 && ctx.gellishBaseService) {
             const nameResults = await Promise.all(
-              uids.map((uid) => ctx.gellishBaseService.getNames(uid)),
+              uids.map((uid) =>
+                ctx.gellishBaseService.getNames(uid, ctx.visibleCollections),
+              ),
             );
             for (let i = 0; i < uids.length; i++) {
               const names = nameResults[i];

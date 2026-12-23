@@ -531,7 +531,10 @@ export const BINDING_FUNCTIONS = {
     expectFnArgs("numberKindOf", args, 1);
     const { uid } = writtenNumber("numberKindOf", args[0]);
     const kind = numberKindOf(uid)!;
-    const names = await ctx.gellishBaseService.getNames(kind);
+    const names = await ctx.gellishBaseService.getNames(
+      kind,
+      ctx.visibleCollections,
+    );
     return { uid: kind, name: names?.[0] ?? "" };
   },
 
@@ -694,9 +697,10 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     );
     if (dup) return { valid: false, message: dup.message };
 
-    const check = await ctx.factService.checkBatch([
-      { lh_object_uid: lhUid, rel_type_uid: relUid, rh_object_uid: rhUid },
-    ]);
+    const check = await ctx.factService.checkBatch(
+      [{ lh_object_uid: lhUid, rel_type_uid: relUid, rh_object_uid: rhUid }],
+      ctx.visibleCollections,
+    );
     if (check.valid) return { valid: true };
     const reasons = check.validationErrors
       .map((e) => e.message)

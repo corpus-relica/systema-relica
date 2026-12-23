@@ -136,7 +136,10 @@ describe("Role relations on Gellish 2020 — content check (#16)", () => {
         LIMIT 5`,
     );
     for (const fact of rows) {
-      const result = await validationService.simpleValidateBinaryFact(fact);
+      const result = await validationService.simpleValidateBinaryFact(
+        fact,
+        null,
+      );
       expect(result.isValid).toBe(false);
       expect(result.message).toContain(fact.rel_type_uid);
     }

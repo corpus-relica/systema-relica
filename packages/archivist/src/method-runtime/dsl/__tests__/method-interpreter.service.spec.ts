@@ -409,7 +409,12 @@ $entityRef > 1727 > $aspect
 
       expect(
         mockCtx.gellishBaseService.findEntityByClassificationAndName,
-      ).toHaveBeenCalledWith("1726", "100004", "120");
+      ).toHaveBeenCalledWith(
+        "1726",
+        "100004",
+        "120",
+        mockCtx.visibleCollections,
+      );
     });
 
     describe("two bindings that name one value (#1395)", () => {

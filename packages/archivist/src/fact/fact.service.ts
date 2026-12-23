@@ -35,6 +35,7 @@ import {
 import {
   DeleteScope,
   FactValidateBatchResult,
+  unavailableMessage,
 } from "@relica/websocket-contracts";
 import { classifyDeleteAccess, DeleteDeniedError } from "./delete-access";
 import {
@@ -71,6 +72,15 @@ import {
   TouchedFact,
 } from "./grounding";
 import { FactNames } from "./fact-names";
+import { universalNameOf } from "./universal-names";
+import {
+  assertThingsAvailable,
+  NEW_IN_BATCH,
+  newlyNamed,
+  ThingUnavailableError,
+  unavailableThings,
+  WriteNews,
+} from "./visibility-access";
 import {
   assertPublicationAllowed,
   PublicationFact,
@@ -458,7 +468,8 @@ export class FactService {
 
   /**
    * Updates one stored fact and answers it as it now reads; a change of nothing
-   * answers it unchanged. A null `scope` is for internal callers.
+   * answers it unchanged. `introduced` lists the things the same write has just
+   * made. A null `scope` is for internal callers.
    * @throws if the fact doesn't exist or the caller can't see it, if no field
    * is given, or if the caller may not make the change
    */
@@ -467,6 +478,7 @@ export class FactService {
     updates: Partial<Fact> | Record<string, unknown>,
     scope: DeleteScope | null,
     batch?: GraphChange,
+    introduced: readonly Uid[] = [],
   ): Promise<Fact> {
     const { fact_uid, ...changes } = updates as Record<string, unknown>;
     if (Object.keys(changes).length === 0) {
@@ -508,14 +520,10 @@ export class FactService {
     if ("collection_uid" in set) {
       set.collection_name = await this.collectionNameOf(
         set.collection_uid as Uid | null,
+        scope,
       );
     }
-    await assertPublicationAllowed(
-      this.run,
-      [{ ...storedFact, ...set }],
-      scope,
-      () => new UpdateDeniedError(),
-    );
+    await this.assertUpdateAllowed(storedFact, set, scope, introduced);
     const columns = Object.keys(set);
     if (columns.length === 0) {
       return this.normalizeFactResult(storedFact);
@@ -556,12 +564,39 @@ export class FactService {
   }
 
   /**
-   * Throws UpdateDeniedError if the caller may not make one of these updates.
-   * Facts they can't see are passed over.
+   * Throws unless the caller may make this change to a fact they may edit: it
+   * publishes nothing they may not publish, and names nothing new that they
+   * can't see.
+   */
+  private async assertUpdateAllowed(
+    storedFact: StoredFactRow,
+    set: Record<string, unknown>,
+    scope: DeleteScope | null,
+    introduced: readonly Uid[],
+  ): Promise<void> {
+    await assertPublicationAllowed(
+      this.run,
+      [{ ...storedFact, ...set }],
+      scope,
+      () => new UpdateDeniedError(),
+    );
+    await assertThingsAvailable(
+      this.run,
+      [newlyNamed(storedFact as Record<string, any>, set)],
+      scope,
+      { introduced, newIn: [] },
+    );
+  }
+
+  /**
+   * Throws if the caller may not make one of these updates. Facts they can't
+   * see are passed over. `introduced` lists the things the same write has just
+   * made.
    */
   async assertUpdatesAllowed(
     updates: Array<{ fact_uid: Uid } & Record<string, unknown>>,
     scope: DeleteScope | null,
+    introduced: readonly Uid[] = [],
   ): Promise<void> {
     if (scope === null) return;
     for (const { fact_uid, ...changes } of updates) {
@@ -576,11 +611,11 @@ export class FactService {
         );
       }
       if (access !== "allowed") continue;
-      await assertPublicationAllowed(
-        this.run,
-        [{ ...storedFact, ...columnsToWrite(storedFact, changes) }],
+      await this.assertUpdateAllowed(
+        storedFact,
+        columnsToWrite(storedFact, changes),
         scope,
-        () => new UpdateDeniedError(),
+        introduced,
       );
     }
   }
@@ -1018,7 +1053,7 @@ export class FactService {
    * collection, and may make public any collection they publish. A null `scope`
    * always passes.
    */
-  async assertCreatesAllowed(
+  async assertMayStore(
     facts: Array<PublicationFact & { collection_uid?: Uid | null }>,
     scope: DeleteScope | null,
   ): Promise<void> {
@@ -1032,13 +1067,38 @@ export class FactService {
   }
 
   /**
+   * The check every new fact goes through. Throws unless the caller may store
+   * and publish each of these facts (assertMayStore) and can see everything
+   * they name. `news` says what the write itself makes. A null `scope` always
+   * passes.
+   */
+  async assertCreatesAllowed(
+    facts: Array<PublicationFact & { collection_uid?: Uid | null }>,
+    scope: DeleteScope | null,
+    news: WriteNews = {},
+  ): Promise<void> {
+    await this.assertMayStore(facts, scope);
+    await assertThingsAvailable(
+      this.run,
+      facts as Array<Record<string, unknown>>,
+      scope,
+      news,
+    );
+  }
+
+  /**
    * Writes one new fact and answers it as stored. Temporary UIDs become new
-   * things. A null `scope` is for internal callers.
+   * things; `introduced` lists the things the same write has just made. A null
+   * `scope` is for internal callers.
    * @throws if the caller may not write it, or if the fact already exists where
    * they can see it
    */
-  submitBinaryFact = async (fact, scope: DeleteScope | null) => {
-    await this.assertCreatesAllowed([fact], scope);
+  submitBinaryFact = async (
+    fact,
+    scope: DeleteScope | null,
+    introduced: readonly Uid[] = [],
+  ) => {
+    await this.assertCreatesAllowed([fact], scope, { introduced });
 
     const [lh_object_uid, rh_object_uid] =
       await this.uidService.reserveEntityUID(2);
@@ -1047,6 +1107,7 @@ export class FactService {
     let finalFact = Object.assign({}, fact, { fact_uid });
     finalFact.collection_name = await this.collectionNameOf(
       finalFact.collection_uid,
+      scope,
     );
     Object.assign(finalFact, this.languageOf(finalFact));
 
@@ -1125,13 +1186,21 @@ export class FactService {
 
   /**
    * Writes several new facts, all or none, and answers them as stored. A
-   * temporary UID is the same new thing throughout the batch. A null `scope` is
-   * for internal callers.
+   * temporary UID is the same new thing throughout the batch; `introduced` lists
+   * the things the same write has just made. A null `scope` is for internal
+   * callers.
    * @throws if the caller may not write one of them, or if one already exists
    * where they can see it
    */
-  submitBinaryFacts = async (facts, scope: DeleteScope | null) => {
-    await this.assertCreatesAllowed(facts, scope);
+  submitBinaryFacts = async (
+    facts,
+    scope: DeleteScope | null,
+    introduced: readonly Uid[] = [],
+  ) => {
+    await this.assertCreatesAllowed(facts, scope, {
+      introduced,
+      newIn: NEW_IN_BATCH,
+    });
 
     this.logger.log(`/////  submitBinaryFacts  /////`);
     this.logger.log(facts);
@@ -1198,7 +1267,7 @@ export class FactService {
     for (const uid of new Set<Uid | null>(
       resolvedFacts.map((fact) => fact.collection_uid || null),
     )) {
-      collectionNames.set(uid, await this.collectionNameOf(uid));
+      collectionNames.set(uid, await this.collectionNameOf(uid, scope));
     }
     const factsWithCollectionNames = resolvedFacts.map((fact) =>
       Object.assign({}, fact, this.languageOf(fact), {
@@ -1305,14 +1374,21 @@ export class FactService {
     }
   };
 
-  /** Answers the name of a fact's collection, or nothing for a global fact. */
+  /**
+   * Answers the name a fact's collection has for the caller, or nothing for a
+   * global fact.
+   */
   private async collectionNameOf(
     collectionUid: Uid | null | undefined,
+    scope: DeleteScope | null,
   ): Promise<string> {
     const uid = collectionUid;
     if (!uid) return "";
     try {
-      const names = await this.gellishBaseService.getNames(uid);
+      const names = await this.gellishBaseService.getNames(
+        uid,
+        scope?.visibleCollections ?? null,
+      );
       return names?.[0] ?? "";
     } catch (error) {
       this.logger.warn(
@@ -1331,21 +1407,39 @@ export class FactService {
       : { language_uid: DEFAULT_LANGUAGE.uid, language: DEFAULT_LANGUAGE.name };
   }
 
+  /**
+   * Answers whether Submit would accept one new fact from a caller who sees
+   * these collections, and why not.
+   */
   validateFact = async (
     fact: any,
+    visible: Uid[],
   ): Promise<{ valid: boolean; message?: string }> => {
     try {
-      const result =
-        await this.validationService.simpleValidateBinaryFact(fact);
+      const [unavailable] = await unavailableThings(this.run, [fact], visible);
+      if (unavailable) throw new ThingUnavailableError(unavailable.uid);
+      const result = await this.validationService.simpleValidateBinaryFact(
+        fact,
+        visible,
+      );
       return { valid: result.isValid, message: result.message };
     } catch (error) {
+      if (error instanceof ThingUnavailableError) {
+        return { valid: false, message: error.message };
+      }
       this.logger.error(`Fact validation failed: ${error.message}`);
       return { valid: false, message: `Validation error: ${error.message}` };
     }
   };
 
+  /**
+   * Answers whether each of these facts is well formed, with a reason for each
+   * that isn't. Names count only from facts seen in `visible`; null counts every
+   * collection.
+   */
   validateFacts = async (
     facts: any[],
+    visible: Uid[] | null,
   ): Promise<{
     valid: boolean;
     message?: string;
@@ -1368,7 +1462,10 @@ export class FactService {
         facts.map(async (fact, index) => {
           try {
             const result =
-              await this.validationService.simpleValidateBinaryFact(fact);
+              await this.validationService.simpleValidateBinaryFact(
+                fact,
+                visible,
+              );
             return { fact, index, ...result };
           } catch (error) {
             return {
@@ -1414,28 +1511,53 @@ export class FactService {
   };
 
   /**
-   * Answers whether Submit would accept these facts, with a reason for each it
-   * would refuse. Fills in missing names on the facts given. With
-   * `duplicatesIn`, a fact that already exists in those collections is refused
-   * too.
+   * Answers whether Submit would accept these facts from a caller who sees
+   * `visible`, with a reason for each it would refuse. A fact that names a thing
+   * they can't see is refused for that alone. Fills in missing names on the
+   * other facts given. With `duplicatesIn`, a fact that already exists in those
+   * collections is refused too. A null `visible` is for internal callers.
    */
   checkBatch = async (
     facts: any[],
-    visible: Uid[] | null = null,
+    visible: Uid[] | null,
     duplicatesIn?: Uid[],
   ): Promise<FactValidateBatchResult> => {
-    await this.factNames.complete(facts, visible);
-    const validation = await this.validateFacts(facts);
+    const unavailable = (
+      visible
+        ? await unavailableThings(this.run, facts, visible, {
+            newIn: NEW_IN_BATCH,
+          })
+        : []
+    ).filter(({ index }, i, all) => all[i - 1]?.index !== index);
+    const refused = new Set(unavailable.map(({ index }) => index));
+    const places = facts.map((_, i) => i).filter((i) => !refused.has(i));
+    const checked = places.map((i) => facts[i]);
+
+    await this.factNames.complete(checked, visible);
+    const validation = await this.validateFacts(checked, visible);
     const duplicates = duplicatesIn
-      ? await this.duplicatesOf(facts, duplicatesIn)
+      ? await this.duplicatesOf(checked, duplicatesIn)
       : [];
-    if (validation.valid && !duplicates.length) {
+    if (validation.valid && !duplicates.length && !unavailable.length) {
       return { valid: true, validationErrors: [] };
     }
     const errors = [
-      ...((validation.errors ??
-        []) as FactValidateBatchResult["validationErrors"]),
-      ...duplicates.map(({ index, message }) => {
+      ...(validation.errors ?? []).map((error) => ({
+        ...error,
+        index: places[error.index],
+      })),
+      ...[
+        ...unavailable.map(({ index, field, uid }) => ({
+          index,
+          field,
+          message: unavailableMessage(uid),
+        })),
+        ...duplicates.map(({ index, message }) => ({
+          index: places[index],
+          field: "general",
+          message,
+        })),
+      ].map(({ index, field, message }) => {
         const fact = facts[index];
         return {
           index,
@@ -1445,7 +1567,7 @@ export class FactService {
           rel_type_name: fact.rel_type_name,
           rh_object_uid: fact.rh_object_uid,
           rh_object_name: fact.rh_object_name,
-          field: "general",
+          field,
           message,
         };
       }),
@@ -1557,12 +1679,13 @@ export class FactService {
     for (const fact of lateral) {
       const asNewKind = await this.validationService.simpleValidateBinaryFact(
         fact,
+        null,
         kindOverride,
       );
       if (asNewKind.isValid) continue;
 
       const asCurrentKind =
-        await this.validationService.simpleValidateBinaryFact(fact);
+        await this.validationService.simpleValidateBinaryFact(fact, null);
       if (!asCurrentKind.isValid) continue;
 
       const isVisible =
@@ -1888,11 +2011,34 @@ export class FactService {
   }
 
   /**
+   * Answers the name of a thing that is being related, as the caller sees it.
+   * @throws for an internal caller, if the thing has no definition
+   */
+  private async relatedName(
+    uid: Uid,
+    what: string,
+    scope: DeleteScope | null,
+  ): Promise<string> {
+    if (scope !== null) {
+      const names = await this.gellishBaseService.getNames(
+        uid,
+        scope.visibleCollections,
+      );
+      return names[0] || (universalNameOf(uid) ?? "");
+    }
+    const [definition] =
+      await this.gellishBaseService._getDefinitiveFactsInternal(uid);
+    if (!definition)
+      throw new Error(`${what} ${uid} not found or not grounded`);
+    return definition.lh_object_name || "";
+  }
+
+  /**
    * Relates two defined things, and answers the fact; an existing fact the
    * caller can see is answered instead of written again. A null `scope` is for
    * internal callers.
-   * @throws if the caller may not write it, or if either thing or the relation
-   * has no definition
+   * @throws if the caller may not write it or can't see what it names; for an
+   * internal caller, if either thing or the relation has no definition
    */
   async relateByTriple(
     lh_object_uid: Uid,
@@ -1904,13 +2050,14 @@ export class FactService {
     await this.assertCreatesAllowed(
       [
         {
+          ...additionalFields,
           lh_object_uid,
           rel_type_uid,
           rh_object_uid,
-          collection_uid: additionalFields?.collection_uid,
         },
       ],
       scope,
+      { newIn: [] },
     );
 
     const existingFactQuery = `
@@ -1939,32 +2086,21 @@ export class FactService {
       return this.normalizeFactResult(existingFact[0]);
     }
 
-    const lhEntity =
-      await this.gellishBaseService._getDefinitiveFactsInternal(lh_object_uid);
-    const rhEntity =
-      await this.gellishBaseService._getDefinitiveFactsInternal(rh_object_uid);
-    const relTypeEntity =
-      await this.gellishBaseService._getDefinitiveFactsInternal(rel_type_uid);
-
-    if (!lhEntity || lhEntity.length === 0) {
-      throw new Error(
-        `Left-hand entity ${lh_object_uid} not found or not grounded`,
-      );
-    }
-    if (!rhEntity || rhEntity.length === 0) {
-      throw new Error(
-        `Right-hand entity ${rh_object_uid} not found or not grounded`,
-      );
-    }
-    if (!relTypeEntity || relTypeEntity.length === 0) {
-      throw new Error(
-        `Relation type ${rel_type_uid} not found or not grounded`,
-      );
-    }
-
-    const lh_object_name = lhEntity[0].lh_object_name || "";
-    const rh_object_name = rhEntity[0].lh_object_name || "";
-    const rel_type_name = relTypeEntity[0].lh_object_name || "";
+    const lh_object_name = await this.relatedName(
+      lh_object_uid,
+      "Left-hand entity",
+      scope,
+    );
+    const rh_object_name = await this.relatedName(
+      rh_object_uid,
+      "Right-hand entity",
+      scope,
+    );
+    const rel_type_name = await this.relatedName(
+      rel_type_uid,
+      "Relation type",
+      scope,
+    );
 
     const [fact_uid] = await this.uidService.reserveFactUID(1);
 
@@ -2010,6 +2146,7 @@ export class FactService {
 
     finalFact.collection_name = await this.collectionNameOf(
       finalFact.collection_uid,
+      scope,
     );
     Object.assign(finalFact, this.languageOf(finalFact));
 

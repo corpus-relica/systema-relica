@@ -287,7 +287,10 @@ export type FactGetClassifiedResponse = z.infer<
 export const FactValidateRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("fact:validate"),
-  payload: FactCreateMessageSchema,
+  /** `visibleCollections` is the caller's, from their session. */
+  payload: FactCreateMessageSchema.extend({
+    visibleCollections: z.array(uidSchema),
+  }),
 });
 
 export type FactValidateRequest = z.infer<typeof FactValidateRequestSchema>;
@@ -479,14 +482,14 @@ export type FactSubmitBatchResponse = z.infer<
 /**
  * A dry run of fact:submitBatch's check: the same name fill-in and the same
  * validation, with nothing written and no UID reserved. Facts may carry
- * temporary UIDs (new entities) and need no fact_uid yet. No caller scope:
- * who may write where is decided at submit. `visibleCollections` (the
- * caller's) also reports a fact that already exists there, which Submit
- * refuses as a duplicate (#810); without it duplicates aren't looked for.
+ * temporary UIDs (new entities) and need no fact_uid yet. Who may write
+ * where is decided at submit. `visibleCollections` is the caller's: things
+ * they can't see are answered as unavailable, names come only from facts they
+ * see, and a fact that already exists there is reported as a duplicate.
  */
 export const FactValidateBatchMessageSchema = z.object({
   facts: z.array(FactSchema.partial({ fact_uid: true })),
-  visibleCollections: z.array(uidSchema).optional(),
+  visibleCollections: z.array(uidSchema),
 });
 
 export type FactValidateBatchMessage = z.infer<

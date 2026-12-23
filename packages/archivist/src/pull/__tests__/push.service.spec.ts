@@ -396,7 +396,8 @@ describe("PushService", () => {
       Array.from({ length: n }, () => String(realUidCounter++)),
     );
 
-    const prepared = await service.prepareDraftsForPersist(drafts);
+    const { drafts: prepared, introduced } =
+      await service.prepareDraftsForPersist(drafts);
 
     expect(prepared[0].isNew).toBe(true);
     expect(prepared[1].isNew).toBe(true);
@@ -407,6 +408,7 @@ describe("PushService", () => {
     expect(isStoredUid(prepared[1].fact_uid)).toBe(true);
     expect(prepared[2].fact_uid).toBe("100");
     expect(prepared[3].fact_uid).toBe("500");
+    expect(introduced).toEqual([prepared[0].fact_uid, prepared[1].fact_uid]);
   });
 
   describe("TABLE_SPEC - Type Disambiguation", () => {

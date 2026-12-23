@@ -154,6 +154,7 @@ describe("ValidationService: # numbers (#28)", () => {
           "#34E-1",
           "3.4",
         ),
+        null,
       );
       expect(result).toEqual(VALID);
       // Its kind came from its UID: nothing was read about the number.
@@ -178,6 +179,7 @@ describe("ValidationService: # numbers (#28)", () => {
         const { service } = makeService();
         const result = await service.simpleValidateBinaryFact(
           fact(uid, text, "1726", "is a qualification of", kind, kindName),
+          null,
         );
         expect(result).toEqual(VALID);
       },
@@ -199,6 +201,7 @@ describe("ValidationService: # numbers (#28)", () => {
               uid,
               text,
             ),
+            null,
           ),
         ).toEqual(VALID);
       }
@@ -217,6 +220,7 @@ describe("ValidationService: # numbers (#28)", () => {
           TWO_DECIMALS,
           "rational number with two decimals",
         ),
+        null,
       );
       expect(result).toEqual({
         isValid: false,
@@ -242,21 +246,25 @@ describe("ValidationService: # numbers (#28)", () => {
             ONE_DECIMAL,
             "rational number with one decimal",
           ),
+          null,
         ),
       ).toEqual(VALID);
       expect(
-        await service.simpleValidateBinaryFact({
-          ...fact(
-            "#34E-1",
-            "3.4",
-            "1726",
-            "is a qualification of",
-            ONE_DECIMAL,
-            "rational number with one decimal",
-          ),
-          rel_type_uid: "1726",
-          rh_object_uid: "928233",
-        }),
+        await service.simpleValidateBinaryFact(
+          {
+            ...fact(
+              "#34E-1",
+              "3.4",
+              "1726",
+              "is a qualification of",
+              ONE_DECIMAL,
+              "rational number with one decimal",
+            ),
+            rel_type_uid: "1726",
+            rh_object_uid: "928233",
+          },
+          null,
+        ),
       ).toEqual(VALID);
     });
   });
@@ -273,6 +281,7 @@ describe("ValidationService: # numbers (#28)", () => {
           "#34E-1",
           "3.40",
         ),
+        null,
       );
       expect(result).toMatchObject({
         isValid: false,
@@ -289,6 +298,7 @@ describe("ValidationService: # numbers (#28)", () => {
       const { service } = makeService();
       const result = await service.simpleValidateBinaryFact(
         fact("#34E-1", "", "1726", "is a qualification of", ONE_DECIMAL, ""),
+        null,
       );
       expect(result).toMatchObject({ isValid: false, field: "lh" });
     });
@@ -305,6 +315,7 @@ describe("ValidationService: # numbers (#28)", () => {
             "#1250E-3",
             "1 2/8",
           ),
+          null,
         ),
       ).toEqual(VALID);
       // …and its written text still is one.
@@ -318,6 +329,7 @@ describe("ValidationService: # numbers (#28)", () => {
             "#1250E-3",
             "1.250",
           ),
+          null,
         ),
       ).toEqual(VALID);
     });
@@ -333,6 +345,7 @@ describe("ValidationService: # numbers (#28)", () => {
           THREE_DECIMALS,
           "",
         ),
+        null,
       );
       expect(result.message).toBe(
         'lh_object_uid #1250E-3: got "1.25", accepted names: ["1.250", "1 2/8"]',
@@ -351,6 +364,7 @@ describe("ValidationService: # numbers (#28)", () => {
             "#1000000",
             "1000000",
           ),
+          null,
         ),
       ).toEqual(VALID);
     });
@@ -373,6 +387,7 @@ describe("ValidationService: # numbers (#28)", () => {
           written,
           "7",
         ),
+        null,
       );
       expect(result).toMatchObject({
         isValid: false,
@@ -396,6 +411,7 @@ describe("ValidationService: # numbers (#28)", () => {
           THREE_DECIMALS,
           "",
         ),
+        null,
       );
       expect(result).toEqual({
         isValid: false,
@@ -411,6 +427,7 @@ describe("ValidationService: # numbers (#28)", () => {
     const { service } = makeService();
     const result = await service.simpleValidateBinaryFact(
       fact("#5", "5", "1190", "is a part of", HOUSE, "the house"),
+      null,
     );
     expect(result).toEqual({
       isValid: false,
@@ -423,6 +440,7 @@ describe("ValidationService: # numbers (#28)", () => {
     const { service, gellishBaseService } = makeService();
     const result = await service.simpleValidateBinaryFact(
       fact(HOUSE, "a house", "1190", "is a part of", HOUSE, "the house"),
+      null,
     );
     expect(result).toMatchObject({ isValid: false, field: "lh" });
     expect(gellishBaseService.getNamesWithInverses).toHaveBeenCalledWith(HOUSE);

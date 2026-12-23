@@ -73,6 +73,7 @@ describe("ValidationService: a relation with no required role (#16)", () => {
   it("refuses a fact of a relation with neither role, naming the relation", async () => {
     const result = await service.simpleValidateBinaryFact(
       fact("1990", "is a part of"),
+      null,
     );
     expect(result).toEqual({
       isValid: false,
@@ -85,6 +86,7 @@ describe("ValidationService: a relation with no required role (#16)", () => {
   it("names role 2 when only role 2 is missing", async () => {
     const result = await service.simpleValidateBinaryFact(
       fact("1190", "is a part of"),
+      null,
     );
     expect(result).toMatchObject({ isValid: false, field: "rel" });
     expect(result.message).toContain("has no required role 2");

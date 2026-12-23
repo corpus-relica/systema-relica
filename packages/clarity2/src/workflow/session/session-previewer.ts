@@ -17,7 +17,7 @@ import { Uid } from "@relica/types";
 export interface FactChecker {
   checkFacts(
     facts: any[],
-    visibleCollections?: Uid[],
+    visibleCollections: Uid[],
   ): Promise<SessionFactCheck>;
 }
 

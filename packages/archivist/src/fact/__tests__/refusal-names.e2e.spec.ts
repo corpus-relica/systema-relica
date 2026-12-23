@@ -335,9 +335,10 @@ describe("a refusal names only what the caller can see, E2E (#183)", () => {
       const accepted = /accepted names: \[([^\]]*)\]/.exec(
         JSON.stringify(answer),
       );
-      expect({ name, accepted: accepted?.[1] }).toEqual({
+      const names = new Set(accepted?.[1].split(", "));
+      expect({ name, names: [...names] }).toEqual({
         name,
-        accepted: '\\"fx public thing\\"',
+        names: ['\\"fx public thing\\"'],
       });
     }
   });

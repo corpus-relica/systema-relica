@@ -1,7 +1,6 @@
 import { ArchivistSocketClient } from "../ArchivistSocketClient";
 import { FactActions } from "@relica/websocket-contracts";
 
-// #1105: a dry run of submitFactBatch — the facts, and no caller scope.
 describe("Archivist validateFactBatch", () => {
   const client = Object.create(
     ArchivistSocketClient.prototype,
@@ -20,11 +19,13 @@ describe("Archivist validateFactBatch", () => {
     const verdict = { valid: true, validationErrors: [] };
     send.mockResolvedValue(verdict);
 
-    await expect(client.validateFactBatch(facts)).resolves.toBe(verdict);
-    expect(send.mock.calls).toEqual([[FactActions.VALIDATE_BATCH, { facts }]]);
+    await expect(client.validateFactBatch(facts, [])).resolves.toBe(verdict);
+    expect(send.mock.calls).toEqual([
+      [FactActions.VALIDATE_BATCH, { facts, visibleCollections: [] }],
+    ]);
   });
 
-  it("sends the caller's collections when given, so duplicates are reported (#810)", async () => {
+  it("sends the caller's collections", async () => {
     const facts = [
       { lh_object_uid: "2001", rel_type_uid: "1190", rh_object_uid: "2002" },
     ];
@@ -36,6 +37,20 @@ describe("Archivist validateFactBatch", () => {
         FactActions.VALIDATE_BATCH,
         { facts, visibleCollections: ["500", "600"] },
       ],
+    ]);
+  });
+
+  it("sends one fact to fact:validate with the caller's collections", async () => {
+    const fact = {
+      lh_object_uid: "2001",
+      rel_type_uid: "1190",
+      rh_object_uid: "2002",
+    };
+    send.mockResolvedValue({ valid: true });
+
+    await client.validateFact(fact, ["500"]);
+    expect(send.mock.calls).toEqual([
+      [FactActions.VALIDATE, { ...fact, visibleCollections: ["500"] }],
     ]);
   });
 });

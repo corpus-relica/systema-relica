@@ -3,7 +3,6 @@ import { ArchivistGateway } from "./archivist.gateway";
 import { FactHandlers } from "./handlers/fact.handlers";
 import { SearchHandlers } from "./handlers/search.handlers";
 import { QueryHandlers } from "./handlers/query.handlers";
-import { ValidationHandlers } from "./handlers/validation.handlers";
 import { KindHandlers } from "./handlers/kind.handlers";
 import { UIDHandlers } from "./handlers/uid.handlers";
 import { LineageHandlers } from "./handlers/lineage.handlers";
@@ -64,7 +63,6 @@ import { PlacementModule } from "../placement/placement.module";
     FactHandlers,
     SearchHandlers,
     QueryHandlers,
-    ValidationHandlers,
     KindHandlers,
     UIDHandlers,
     LineageHandlers,

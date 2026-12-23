@@ -21,6 +21,17 @@ import {
 } from "../../fact/delete-access";
 import { forWireCreate, forWireEdit } from "../../fact/wire-columns";
 
+/**
+ * Answers the collections a check is made for.
+ * @throws when the request lists none, not even an empty list
+ */
+function callersCollections(visibleCollections: unknown): Uid[] {
+  if (!Array.isArray(visibleCollections)) {
+    throw new Error("visibleCollections is required");
+  }
+  return visibleCollections.filter(isUid);
+}
+
 @Injectable()
 export class FactHandlers {
   private readonly logger = new Logger(FactHandlers.name);
@@ -192,8 +203,17 @@ export class FactHandlers {
     );
   }
 
-  async handleFactValidate(data: FactCreateMessage, client: Socket) {
-    return await this.factService.validateFact(data);
+  /**
+   * Answers whether Submit would accept one new fact from the caller, and writes
+   * nothing.
+   * @throws without the caller's collections
+   */
+  async handleFactValidate(data: any, client: Socket) {
+    const { visibleCollections, ...fact } = data ?? {};
+    return await this.factService.validateFact(
+      fact,
+      callersCollections(visibleCollections),
+    );
   }
 
   async handleFactBatchGet(data: any, client: Socket) {
@@ -221,7 +241,10 @@ export class FactHandlers {
     const fact = forWireCreate(sent);
     await this.factService.assertCreatesAllowed([fact], scope);
 
-    const validation = await this.factService.validateFact(fact);
+    const validation = await this.factService.validateFact(
+      fact,
+      scope.visibleCollections,
+    );
     if (!validation.valid) {
       throw new Error(`Fact validation failed: ${validation.message}`);
     }
@@ -242,7 +265,7 @@ export class FactHandlers {
       throw new Error("Invalid batch data format");
     }
     const facts = data.facts.map((fact: any) => forWireCreate(fact));
-    await this.factService.assertCreatesAllowed(facts, scope);
+    await this.factService.assertMayStore(facts, scope);
 
     const check = await this.factService.checkBatch(
       facts,
@@ -279,6 +302,7 @@ export class FactHandlers {
   /**
    * Answers what Submit would say about these facts, and writes nothing. A
    * failed check is answered with a reason per fact, not thrown.
+   * @throws without the caller's collections
    */
   async handleFactValidateBatch(
     data: any,
@@ -288,24 +312,19 @@ export class FactHandlers {
     if (!Array.isArray(facts)) {
       throw new Error("Invalid batch data format");
     }
-    const visible = Array.isArray(data?.visibleCollections)
-      ? data.visibleCollections.filter(isUid)
-      : undefined;
+    const visible = callersCollections(data.visibleCollections);
     return this.factService.checkBatch(
       facts.map((fact) => ({ ...fact })),
-      null,
+      visible,
       visible,
     );
   }
 
   async handleGetUniqueFactValues(data: any, client: Socket) {
     const { field } = data;
-    if (!Array.isArray(data?.visibleCollections)) {
-      throw new Error("visibleCollections is required");
-    }
     const result = await this.factService.getUniqueFactValues(
       field,
-      data.visibleCollections.filter(isUid),
+      callersCollections(data?.visibleCollections),
     );
     return result;
   }
@@ -406,7 +425,7 @@ export class FactHandlers {
   ) {
     const uid = data.uid;
     const { allNames, inverseNames } =
-      await this.gellishBaseService.getNamesWithInverses(uid);
+      await this.gellishBaseService.getNamesWithInverses(uid, null);
 
     const seen = new Set<string>();
     const forms: { label: string; isInverse: boolean }[] = [];

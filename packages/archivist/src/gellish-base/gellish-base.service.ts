@@ -33,6 +33,8 @@ import {
 } from "@relica/types";
 import { FactNames } from "../fact/fact-names";
 import { roleOneOnLeft, type Readings } from "../fact/duplicates";
+import type { RunQuery } from "../fact/grounding";
+import { seenBy } from "../fact/public-collections";
 
 /** A row of the entity metadata queries (`entity-metadata.query.ts`). */
 interface EntityMetadataRow {
@@ -73,6 +75,9 @@ type DefinitiveFactRow = SynonymRow &
 @Injectable()
 export class GellishBaseService {
   private readonly logger = new Logger(GellishBaseService.name);
+
+  private readonly run: RunQuery = (sql, params) =>
+    this.graphService.execQuery(sql, params);
 
   constructor(
     private readonly graphService: GraphServicePg,
@@ -276,10 +281,6 @@ export class GellishBaseService {
     return this._getSpecializationFactImpl(uid, visibleCollections);
   };
 
-  _getSpecializationFactInternal = async (uid: Uid) => {
-    return this._getSpecializationFactImpl(uid, null);
-  };
-
   /**
    * The facts that put `uid` in the taxonomy: its 1146 and 1726 facts, the
    * relations the cached lineage reads (TAXONOMY_REL_TYPES), in scope.
@@ -471,37 +472,30 @@ export class GellishBaseService {
   };
 
   /**
-   * Find an entity by its classification and name (case-insensitive).
-   * Used for scalar value deduplication to avoid creating duplicate entities.
-   *
-   * @param relationUid - Classification relation UID (e.g., 1225 for kinds, 1726 for aspects)
-   * @param typeUid - Type UID that the entity should be classified under
-   * @param name - Entity name to search for (case-insensitive)
-   * @returns The entity UID if found, undefined otherwise
+   * Answers the thing with this classification and name (in any case) that the
+   * caller can see, the lowest fact UID first; undefined when there is none.
    */
   findEntityByClassificationAndName = async (
     relationUid: Uid,
     typeUid: Uid,
     name: string,
+    visibleCollections: Uid[],
   ): Promise<Uid | undefined> => {
     const query = `
       SELECT lh_object_uid FROM facts
       WHERE rel_type_uid = $1
         AND rh_object_uid = $2
         AND LOWER(lh_object_name) = LOWER($3)
+        AND (collection_uid = ANY($4::text[]) OR collection_uid IS NULL)
+      ORDER BY ${byFactUid()}
       LIMIT 1
     `;
 
-    const result = await this.graphService.execQuery<{ lh_object_uid: Uid }>(
+    const [found] = await this.graphService.execQuery<{ lh_object_uid: Uid }>(
       query,
-      [relationUid, typeUid, name],
+      [relationUid, typeUid, name, await seenBy(this.run, visibleCollections)],
     );
-
-    if (result.length === 0) {
-      return undefined;
-    }
-
-    return result[0].lh_object_uid;
+    return found?.lh_object_uid;
   };
 
   getCategory = async (uid: Uid, visibleCollections: Uid[]) => {
@@ -583,10 +577,6 @@ export class GellishBaseService {
     return this._getSynonymsImpl(uid, visibleCollections);
   };
 
-  _getSynonymsInternal = async (uid: Uid) => {
-    return this._getSynonymsImpl(uid, null);
-  };
-
   private _getSynonymsImpl = async (
     uid: Uid,
     visibleCollections: Uid[] | null,
@@ -638,10 +628,6 @@ export class GellishBaseService {
   getInverses = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
     return this._getInversesImpl(uid, visibleCollections);
-  };
-
-  _getInversesInternal = async (uid: Uid) => {
-    return this._getInversesImpl(uid, null);
   };
 
   private _getInversesImpl = async (
@@ -733,79 +719,68 @@ export class GellishBaseService {
     return result;
   };
 
-  /**
-   * A relation's base phrases (6066, Gellish 2020, #17), lowest fact UID
-   * first: how its facts read role 1 first ("is classified as a").
-   * Unscoped, like the other names `getNamesWithInverses` reads.
-   */
-  _getBasePhrasesInternal = async (uid: Uid): Promise<string[]> => {
+  /** Answers a relation's base phrases, how its facts read role 1 first. */
+  private basePhrasesOf = async (
+    uid: Uid,
+    visibleCollections: Uid[] | null,
+  ): Promise<string[]> => {
     const rows = await this.graphService.execQuery<{ lh_object_name: string }>(
       `SELECT lh_object_name FROM facts
         WHERE lh_object_uid = $1 AND rh_object_uid = $1
           AND rel_type_uid = '${FORWARD_PHRASE}'
+          AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
         ORDER BY ${byFactUid()}`,
-      [uid],
+      [uid, visibleCollections],
     );
     return rows.map((row) => row.lh_object_name);
   };
 
-  getNames = async (uid: Uid): Promise<string[]> => {
-    const result = await this.getNamesWithInverses(uid);
+  /**
+   * Answers every name a thing has in the facts the caller sees; null reads
+   * every collection, for internal callers. A thing's own defining names come
+   * first, then a relation's base phrases, synonyms and inverse phrases, so the
+   * first is the thing's name.
+   */
+  getNames = async (
+    uid: Uid,
+    visibleCollections: Uid[] | null,
+  ): Promise<string[]> => {
+    const result = await this.getNamesWithInverses(uid, visibleCollections);
     return result.allNames;
   };
 
-  /**
-   * Get all names for a UID, including inverse names.
-   * Returns both the flat list and a set of inverse names for direction detection.
-   */
+  /** Answers a thing's names as getNames does, and which are inverse phrases. */
   getNamesWithInverses = async (
     uid: Uid,
+    visibleCollections: Uid[] | null,
   ): Promise<{
     allNames: string[];
     inverseNames: Set<string>;
   }> => {
-    const specFact = await this._getSpecializationFactInternal(uid);
-    const specFactNames = specFact.map((x) => x.lh_object_name);
-    const classFact = await this._getClassificationFactInternal(uid);
-    const classFactNames = classFact.map((x) => x.lh_object_name);
-    const synonyms = await this._getSynonymsInternal(uid);
-    const synonymsNames = synonyms.map((x) => x.lh_object_name);
-    const basePhraseNames = await this._getBasePhrasesInternal(uid);
-    // Also check qualification facts (1726) — entities like qualitative aspects
-    // are only named via 1726 relations, not 1146/1225/1981
-    const qualFacts = await this.graphService.execQuery<Fact>(
-      `SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1726'`,
-      [uid],
-    );
-    const qualFactNames = (qualFacts ?? []).map((x) => x.lh_object_name);
+    const seen =
+      visibleCollections && (await seenBy(this.run, visibleCollections));
+    const namesOf = (facts: Fact[]) => facts.map((x) => x.lh_object_name);
 
-    // Get inverse names (1986) — the inverse phrase for relations
-    // A 1986 fact is structured as: lh_name "is an inverse of" rh_name
-    // Both lh_object_uid and rh_object_uid typically equal the relation UID.
-    // The lh_object_name is the inverse phrase, rh_object_name is the forward phrase.
-    const inverseFacts = await this._getInversesInternal(uid);
-    const inverseNamesList: string[] = [];
-    for (const fact of inverseFacts) {
-      if (fact.lh_object_name && fact.lh_object_name !== fact.rh_object_name) {
-        inverseNamesList.push(fact.lh_object_name);
-      }
-    }
+    const specializations = await this._getSpecializationFactImpl(uid, seen);
+    const classifications = await this._getClassificationFactImpl(uid, seen);
+    const synonyms = await this._getSynonymsImpl(uid, seen);
+    const basePhrases = await this.basePhrasesOf(uid, seen);
+    const qualifications = await this._getQualificationFactImpl(uid, seen);
+    const inverses = (await this._getInversesImpl(uid, seen))
+      .filter((f) => f.lh_object_name && f.lh_object_name !== f.rh_object_name)
+      .map((f) => f.lh_object_name);
 
-    // A thing's own defining names first, then a relation's base phrases,
-    // then its synonyms: callers take [0] as THE name, and a value (1726
-    // only) with a synonym was named by the synonym ("francais" for French,
-    // 376 values on dev, #1269).
-    const forwardNames = [
-      ...specFactNames,
-      ...classFactNames,
-      ...qualFactNames,
-      ...basePhraseNames,
-      ...synonymsNames,
-    ];
-    const inverseNames = new Set(inverseNamesList);
-    const allNames = [...forwardNames, ...inverseNamesList];
-
-    return { allNames, inverseNames };
+    return {
+      allNames: [
+        ...namesOf(specializations),
+        ...namesOf(classifications),
+        ...namesOf(qualifications),
+        ...basePhrases,
+        ...namesOf(synonyms),
+        ...inverses,
+      ],
+      inverseNames: new Set(inverses),
+    };
   };
 
   getRequiredRole = async (relationUID: Uid, roleIndex: number) => {

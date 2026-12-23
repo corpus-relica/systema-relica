@@ -403,7 +403,7 @@ describe("Kind phrase-authoring — content check (#872)", () => {
 
     const gbs = new GellishBaseService(graphService, cacheService);
     const inverses = await gbs.getInverses(relR, [collectionUid]);
-    const synonyms = await (gbs as any)._getSynonymsInternal(relR);
+    const synonyms = await (gbs as any)._getSynonymsImpl(relR, null);
     expect(inverses.some((f: any) => f.lh_object_name === inversePhrase)).toBe(
       true,
     );

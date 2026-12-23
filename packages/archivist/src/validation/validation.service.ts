@@ -11,6 +11,7 @@ import {
 
 import { ANYTHING, APPLICATION_CONTEXT } from "../bootstrapping";
 import { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.service";
+import { universalNameOf } from "../fact/universal-names";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 
 /** 1980 "alias for a term for an object": every naming relation is under it. */
@@ -99,9 +100,15 @@ export class ValidationService {
     return false;
   }
 
+  /**
+   * Answers whether `name` is one of a thing's names in the facts the caller
+   * sees, and if not, the names it has there. A null `visible` counts every
+   * collection.
+   */
   async validateUIDNamePair(
     uid: Uid,
     name: string,
+    visible: Uid[] | null,
   ): Promise<{
     valid: boolean;
     isInverse?: boolean;
@@ -109,7 +116,7 @@ export class ValidationService {
     allNames?: string[];
   }> {
     const { allNames, inverseNames } =
-      await this.gellishBaseService.getNamesWithInverses(uid);
+      await this.gellishBaseService.getNamesWithInverses(uid, visible);
     if (allNames.includes(name)) {
       return { valid: true, isInverse: inverseNames.has(name) };
     }
@@ -117,18 +124,20 @@ export class ValidationService {
   }
 
   /**
-   * A `#` number's name (#28, MDR-003): its written text (`#340E-2` is
-   * "3.40"), which needs no stored fact, or a name the graph already has for
-   * it (Gellish 2020 names some otherwise: "3 2/8", "1,000,000").
+   * Answers whether `name` names a number: its written text, or a name the
+   * caller sees stored for it.
    */
   private async validateNumberName(
     uid: Uid,
     name: string,
+    visible: Uid[] | null,
   ): Promise<{ valid: boolean; expected?: string; allNames?: string[] }> {
     const written = writtenTextOf(uid)!;
     if (name === written) return { valid: true };
-    const { allNames } =
-      await this.gellishBaseService.getNamesWithInverses(uid);
+    const { allNames } = await this.gellishBaseService.getNamesWithInverses(
+      uid,
+      visible,
+    );
     if (allNames.includes(name)) return { valid: true };
     return {
       valid: false,
@@ -137,14 +146,26 @@ export class ValidationService {
     };
   }
 
-  /** The name check for one side of a fact: a number's rule, else the stored names. */
-  private validateSideName(uid: Uid, name: string) {
-    return isNumberUid(uid)
-      ? this.validateNumberName(uid, name)
-      : this.validateUIDNamePair(uid, name);
+  /**
+   * Answers whether `name` names the thing on one side of a fact: a universal
+   * thing by its own name, anything else by a name the caller sees.
+   */
+  private async validateSideName(
+    uid: Uid,
+    name: string,
+    visible: Uid[] | null,
+  ) {
+    if (isNumberUid(uid)) return this.validateNumberName(uid, name, visible);
+    if (name === universalNameOf(uid)) return { valid: true };
+    return this.validateUIDNamePair(uid, name, visible);
   }
 
-  async validateValidityContext(valid_ctx_uid, valid_ctx_name) {
+  /** Answers whether a validity context is named right and is a context. */
+  async validateValidityContext(
+    valid_ctx_uid,
+    valid_ctx_name,
+    visible: Uid[] | null,
+  ) {
     // -- valid_ctx does not need to be defined, but if it is both uid and name must be defined
     if (
       (valid_ctx_uid !== "" && valid_ctx_name === "") ||
@@ -165,6 +186,7 @@ export class ValidationService {
       const ctxResult = await this.validateUIDNamePair(
         valid_ctx_uid,
         valid_ctx_name,
+        visible,
       );
       if (!ctxResult.valid) {
         return {
@@ -224,7 +246,17 @@ export class ValidationService {
     return isTempUid(uid);
   }
 
-  async simpleValidateBinaryFact(fact, kindOverride?: Map<Uid, Uid>) {
+  /**
+   * Answers whether a fact is well formed: its names are the things' own, and
+   * each side can play its role. Names count, and are listed in a refusal, only
+   * from facts the caller sees in `visible`; null counts every collection.
+   * `kindOverride` judges a thing as if it had another kind.
+   */
+  async simpleValidateBinaryFact(
+    fact,
+    visible: Uid[] | null,
+    kindOverride?: Map<Uid, Uid>,
+  ) {
     const {
       lh_object_uid,
       lh_object_name,
@@ -284,6 +316,7 @@ export class ValidationService {
     const validityContext = await this.validateValidityContext(
       valid_ctx_uid,
       valid_ctx_name,
+      visible,
     );
     if (!validityContext.isValid) {
       return validityContext;
@@ -319,18 +352,19 @@ export class ValidationService {
     } else {
       lhResult = LHUnknownUID
         ? { valid: true }
-        : await this.validateSideName(lh_object_uid, lh_object_name);
+        : await this.validateSideName(lh_object_uid, lh_object_name, visible);
     }
 
     const relResult = await this.validateUIDNamePair(
       rel_type_uid,
       rel_type_name,
+      visible,
     );
     const isInverseRelation = relResult.isInverse === true;
 
     const rhResult = RHUnknownUID
       ? { valid: true }
-      : await this.validateSideName(rh_object_uid, rh_object_name);
+      : await this.validateSideName(rh_object_uid, rh_object_name, visible);
 
     const isNameFact = await this.isNameFactP(
       lh_object_uid,

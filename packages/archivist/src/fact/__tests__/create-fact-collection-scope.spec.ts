@@ -12,6 +12,8 @@ import { EntityService } from "../../entity/entity.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { ValidationService } from "../../validation/validation.service";
 import { assertCreateAccess } from "../create-access";
+import { publicCollectionsQuery } from "../public-collections";
+import { seenDefinitionsQuery } from "../visibility-access";
 import { FactHandlers } from "../../websocket/handlers/fact.handlers";
 import { PullHandlers } from "../../websocket/handlers/pull.handlers";
 import { PushService } from "../../pull/push.service";
@@ -21,6 +23,9 @@ import { Uid } from "@relica/types";
 const OWN = "500";
 const PUBLIC = "600";
 const HIDDEN = "700";
+const UNSEEN: Uid = "1009";
+
+const asRow = (uid: Uid) => ({ uid });
 
 const userScope: DeleteScope = {
   visibleCollections: [OWN, PUBLIC],
@@ -98,7 +103,13 @@ describe("FactService creates — caller scope (#1102)", () => {
     };
     graphService = {
       getClient: jest.fn().mockResolvedValue(client),
-      execQuery: jest.fn().mockResolvedValue([]),
+      execQuery: jest.fn(async (sql: string, params: any[]) =>
+        sql === seenDefinitionsQuery
+          ? params[0].filter((uid: Uid) => uid !== UNSEEN).map(asRow)
+          : sql === publicCollectionsQuery
+            ? [asRow(PUBLIC)]
+            : [],
+      ),
       execWriteQuery: jest.fn().mockResolvedValue([{ fact_uid: "2000000001" }]),
     };
     uidService = {
@@ -182,8 +193,9 @@ describe("FactService creates — caller scope (#1102)", () => {
       )
       .catch(() => undefined);
 
-    const [sql, params] = graphService.execQuery.mock.calls[0];
-    expect(sql).toContain("collection_uid = ANY($4)");
+    const [, params] = graphService.execQuery.mock.calls.find(([sql]) =>
+      sql.includes("collection_uid = ANY($4)"),
+    )!;
     expect(params[3]).toEqual([OWN, PUBLIC]);
   });
 
@@ -220,16 +232,28 @@ describe("FactService creates — caller scope (#1102)", () => {
     expect(insertParams().slice(1, 3)).toEqual(["1900000000", "100"]);
   });
 
-  it("keeps a single fact's 0 and 100: only 1–99 are new things (#1263)", async () => {
+  it("keeps a single fact's 100: only 1–99 are new things (#1263)", async () => {
     await factService.submitBinaryFact(
-      draft(OWN, { lh_object_uid: "0", rh_object_uid: "100" }),
+      draft(OWN, { lh_object_uid: "99", rh_object_uid: "100" }),
       userScope,
     );
 
     const [, params] = graphService.execWriteQuery.mock.calls.find(
       ([, p]) => Array.isArray(p) && p.length > 20,
     );
-    expect(params.slice(1, 3)).toEqual(["0", "100"]);
+    expect(params.slice(1, 3)).toEqual(["1900000000", "100"]);
+  });
+
+  it("refuses a fact naming a thing the caller can't see before reserving anything (#190)", async () => {
+    const hidden = draft(OWN, { rh_object_uid: UNSEEN });
+    await expect(
+      factService.submitBinaryFact(hidden, userScope),
+    ).rejects.toThrow(`${UNSEEN} is unavailable`);
+    await expect(
+      factService.submitBinaryFacts([draft(OWN), hidden], userScope),
+    ).rejects.toThrow(`${UNSEEN} is unavailable`);
+    expect(uidService.reserveFactUID).not.toHaveBeenCalled();
+    expect(uidService.reserveEntityUID).not.toHaveBeenCalled();
   });
 
   it("writes anywhere for an internal (null) caller", async () => {
@@ -241,7 +265,8 @@ describe("FactService creates — caller scope (#1102)", () => {
 
 describe("FactHandlers creates — caller scope on the wire (#1102)", () => {
   let factService: {
-    assertCreatesAllowed: FactService["assertCreatesAllowed"];
+    assertCreatesAllowed: jest.Mock;
+    assertMayStore: FactService["assertMayStore"];
     validateFact: jest.Mock;
     checkBatch: jest.Mock;
     submitBinaryFact: jest.Mock;
@@ -252,7 +277,8 @@ describe("FactHandlers creates — caller scope on the wire (#1102)", () => {
 
   beforeEach(() => {
     factService = {
-      assertCreatesAllowed: FactService.prototype.assertCreatesAllowed,
+      assertCreatesAllowed: jest.fn(async () => undefined),
+      assertMayStore: FactService.prototype.assertMayStore,
       validateFact: jest.fn().mockResolvedValue({ valid: true }),
       checkBatch: jest
         .fn()
@@ -320,6 +346,7 @@ describe("push:persist creates — caller scope (#1102)", () => {
   it("refuses an unwritable new fact before writing any", async () => {
     const factService = {
       assertCreatesAllowed: FactService.prototype.assertCreatesAllowed,
+      assertMayStore: FactService.prototype.assertMayStore,
       submitBinaryFact: jest.fn(),
       upsertFact: jest.fn(),
     };
