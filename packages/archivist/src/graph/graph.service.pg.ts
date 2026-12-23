@@ -13,10 +13,8 @@ import { Uid } from "@relica/types";
 
 const POOL_SIZE = 20;
 
-/** Warn when this many committing runs hold connections at once (#1054). */
 export const COMMITTING_SCOPES_WARNING = 10;
 
-/** A committing run took longer than its time limit and was rolled back. */
 export class ScopeTimeoutError extends Error {
   constructor(readonly timeoutMs: number) {
     super(
@@ -26,11 +24,6 @@ export class ScopeTimeoutError extends Error {
   }
 }
 
-/**
- * The COMMIT statement failed without Postgres saying why (the connection
- * broke): the transaction may or may not have committed (#1276). A COMMIT
- * that Postgres refuses (an SQLSTATE) rolled back, and throws that error.
- */
 export class CommitOutcomeUnknownError extends Error {
   constructor(readonly cause: unknown) {
     super(
@@ -72,8 +65,6 @@ export class GraphServicePg {
   constructor(private readonly configService: ConfigService) {
     this.logger.log("Initializing PostgreSQL-only GraphService");
 
-    // Initialize PostgreSQL connection pool
-    // Handle case where configService might not be available in tests
     this.pgPool = new Pool({
       host:
         this.configService?.get?.("POSTGRES_HOST") ||
@@ -103,22 +94,21 @@ export class GraphServicePg {
   }
 
   /**
-   * `settings` are Postgres settings that hold for this one statement only,
-   * e.g. the trigram threshold `<%` reads (#953); see queryWithSettings.
+   * Answers the rows of a query, given as SQL or by the name of an export of
+   * queries.pg. UIDs come back as text. `settings` are Postgres settings that
+   * hold for this one statement only.
    */
   async execQuery<T = Record<string, unknown>>(
     queryNameOrString: string,
     params = null,
     settings?: Record<string, string>,
   ): Promise<T[]> {
-    // Determine if this is a query name or a raw query string
     const query = queries[queryNameOrString] || queryNameOrString;
 
     if (!query) {
       throw new Error(`Query not found: ${queryNameOrString}`);
     }
 
-    // Convert parameters to PostgreSQL array format
     const pgParams = this.convertToPostgresParams(queryNameOrString, params);
 
     try {
@@ -132,17 +122,18 @@ export class GraphServicePg {
     }
   }
 
+  /** Runs a write, given as execQuery takes it, and answers its rows. */
   async execWriteQuery<T = Record<string, unknown>>(
     queryNameOrString: string,
     params = null,
   ): Promise<T[]> {
-    // For PostgreSQL, write queries are handled the same as read queries
     return this.execQuery<T>(queryNameOrString, params);
   }
 
-  // Expose pool for transaction handling. Inside a rolled-back scope this is
-  // a proxy on the scope's connection whose BEGIN/COMMIT/ROLLBACK are
-  // savepoints (see transaction-scope.ts).
+  /**
+   * Answers a connection for a transaction. Inside a transaction scope it is
+   * the scope's own, so its COMMIT keeps nothing the scope rolls back.
+   */
   async getClient() {
     const scope = currentScope();
     if (scope) return savepointClient(scope);
@@ -150,12 +141,11 @@ export class GraphServicePg {
   }
 
   /**
-   * Run `fn` with every query from this service on one transaction that is
-   * always rolled back (#1046: method dry-run). `fn` sees its own writes;
-   * nothing it does is ever committed, and work deferred to a commit
-   * (`deferToCommit`) is dropped. Calls nested inside a rolled-back scope join
-   * it; inside a committing scope a dry run would be committed with it, so
-   * that is refused.
+   * Runs `fn` with every query from this service on one transaction that is
+   * always rolled back. `fn` sees its own writes; nothing it does is
+   * committed, and work deferred to a commit is dropped. Inside another
+   * rolled-back scope it joins that one.
+   * @throws inside a committing scope, which would commit it
    */
   async runRolledBack<T>(fn: () => Promise<T>): Promise<T> {
     const outer = currentScope();
@@ -167,21 +157,17 @@ export class GraphServicePg {
   }
 
   /**
-   * Run `fn` with every query from this service on one transaction that is
-   * committed if `fn` succeeds and rolled back if it throws (#1054: a real
-   * method invoke writes all or nothing). Work deferred with `deferToCommit`
-   * (cache writes, deletion and change announcements) runs after the COMMIT,
-   * in order, before this returns, and is dropped on a rollback. Calls nested
-   * in any scope join it, so inside a dry run this stays rolled back.
+   * Runs `fn` with every query from this service on one transaction, committed
+   * if `fn` succeeds and rolled back if it throws. Work deferred to the commit
+   * has run, in order, when this returns, and is dropped on a rollback. Inside
+   * any scope it joins that one, and ignores `verify`.
    *
-   * With `timeoutMs`, a run that takes longer is rolled back and rejects with
-   * a `ScopeTimeoutError`; no single statement may outlast it either.
-   *
-   * With `verify`, the run's result is checked after `fn`, inside the scope
-   * and the time limit, before the COMMIT; a throw rolls everything back
-   * (#1266: a real invoke must pass Submit's check). Only the call that
-   * opens the scope verifies: a joining call ignores it, so the scope's
-   * owner decides (a dry run reports, a script commit checks its totals).
+   * A `verify` that throws, given the result before the commit, rolls
+   * everything back.
+   * @throws ScopeTimeoutError, with everything rolled back, when it takes
+   * longer than `timeoutMs`
+   * @throws CommitOutcomeUnknownError when the commit may or may not have
+   * happened
    */
   async runCommitted<T>(
     fn: () => Promise<T>,
@@ -234,7 +220,6 @@ export class GraphServicePg {
           }),
         ])
       : result;
-    // A timed-out `fn` goes on until its next query fails on the closed scope
     result.catch(() => undefined);
 
     let value: T;
@@ -249,8 +234,6 @@ export class GraphServicePg {
       if (timer) clearTimeout(timer);
     }
 
-    // Close the scope so later queries from detached work fail loudly instead
-    // of using a released connection, then wait for statements already queued.
     scope.closed = true;
     await scope.queue;
 
@@ -277,7 +260,6 @@ export class GraphServicePg {
     const deferred = scope.afterCommit.splice(0);
     if (failed) throw failure;
 
-    // Outside the scope now: the work sees committed data and Redis.
     for (const work of deferred) {
       try {
         await work();
@@ -288,7 +270,7 @@ export class GraphServicePg {
     return value!;
   }
 
-  /** A committing run holds a pooled connection until it ends (#1054). */
+  /** Counts a committing run as open, warning when many are at once. */
   private noteCommittingScopeOpened() {
     this.openCommittingScopes++;
     if (this.openCommittingScopes >= COMMITTING_SCOPES_WARNING) {
@@ -532,15 +514,14 @@ export class GraphServicePg {
     return row?.lh_object_uid;
   }
 
+  /** Answers a query's parameters in the order its SQL numbers them. */
   private convertToPostgresParams(queryName: string, params: any): any[] {
     if (!params) return [];
 
-    // If params is already an array, it's positional - return as-is
     if (Array.isArray(params)) {
       return params;
     }
 
-    // Parameter mappings for each query (param name -> PostgreSQL position)
     const parameterMappings = {
       fact: ["uid"],
       facts: ["uids"],
@@ -618,7 +599,6 @@ export class GraphServicePg {
       highestUID: ["minThreshold", "maxThreshold"],
     };
 
-    // Check if queryName exists in queries
     const mapping =
       parameterMappings[queryName] ||
       parameterMappings[
@@ -626,7 +606,6 @@ export class GraphServicePg {
       ];
 
     if (!mapping) {
-      // Special handling for createFact
       if (
         queryName === "createFact" ||
         queryName.includes("INSERT INTO facts")
@@ -651,14 +630,11 @@ export class GraphServicePg {
           props.reference,
         ];
       }
-      // If no mapping, return empty array
       return [];
     }
 
-    // Convert named parameters to positional array
     return mapping.map((paramName) => {
       const value = params[paramName];
-      // Handle numeric conversions
       if (typeof value === "object" && value?.toNumber) {
         return value.toNumber();
       }
@@ -667,17 +643,14 @@ export class GraphServicePg {
   }
 
   /**
-   * Rows as Postgres gives them (#30): a UID column is text and stays text
-   * (`#34E-1` is a UID; `Number()` of it is NaN). A query that counts casts
-   * its own count (`count(*)::int`), since a bigint comes back as a string.
+   * Answers the rows as Postgres gives them: UIDs are text, and so is a count
+   * the query didn't cast.
    */
   private mapPostgresResult<T>(pgResult: { rows: T[] }): T[] {
     return pgResult.rows;
   }
 
-  // Transform methods for compatibility with existing code
   transformResult(res) {
-    // For PostgreSQL, res is already a plain object
     const item = res.toObject ? res.toObject().r.properties : res;
     return {
       fact_uid: item.fact_uid,
@@ -721,7 +694,7 @@ export class GraphServicePg {
     return result;
   }
 
-  // Cleanup method
+  /** Closes the connections. */
   async onModuleDestroy() {
     if (this.pgPool) {
       await this.pgPool.end();

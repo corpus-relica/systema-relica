@@ -17,8 +17,6 @@ import { ModelService } from "./model.service";
 import { CollectionScopeService } from "../shared/services/collection-scope.service";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 
-// #1103: POST /model/preview sends the caller's collections, resolved from the
-// token by CollectionScopeInterceptor, so Clarity2 can name referenced entities.
 describe("ModelController — POST /model/preview", () => {
   const model = { nature: "kind", name: "sports car", supertypes: ["40018"] };
   let modelService: { previewModel: jest.Mock };
@@ -62,8 +60,6 @@ describe("ModelController — POST /model/preview", () => {
   });
 });
 
-// #1261: POST /model/submit describes the caller as any fact create does,
-// and every outcome from Clarity2 is passed on as data.
 describe("ModelController — POST /model/submit", () => {
   const model = {
     modelType: "name",
@@ -160,8 +156,6 @@ describe("ModelController — POST /model/submit", () => {
   });
 });
 
-// #1051: POST /model/persist describes the caller for updates as for creates
-// (#1102), and Archivist decides on every draft before writing any.
 describe("ModelController — POST /model/persist", () => {
   const user = {
     username: "benson",
@@ -268,8 +262,6 @@ describe("ModelController — POST /model/scaffold (#193)", () => {
   });
 });
 
-// #32: the model routes read UIDs as text. Express decodes %23 in a path
-// segment, so /model/%2334E-1 asks for the number 3.4.
 describe("ModelController over HTTP: UIDs are text (#32)", () => {
   let app: INestApplication;
   const modelService = {

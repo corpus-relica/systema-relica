@@ -391,7 +391,6 @@ export class ModelController {
         throw error;
       }
 
-      // Check if this is a classification error (entity not temporal)
       if (error.message && error.message.includes("not classified as")) {
         return {
           success: false,
@@ -451,8 +450,6 @@ export class ModelController {
     @User() user: AuthenticatedRequest["user"],
     @Body() body: { model: any },
   ) {
-    // The writers name referenced entities from the caller's collections,
-    // resolved from the token (#1103)
     const visibleCollections = user?.visibleCollections || [];
     if (visibleCollections.length === 0) {
       throw new ForbiddenException(
@@ -474,11 +471,6 @@ export class ModelController {
         visibleCollections,
       );
 
-      // return {
-      //   success: true,
-      //   facts: result.facts || [],
-      //   summary: result.summary || null,
-      // };
       return result.preview;
     } catch (error) {
       console.error(`Error previewing model:`, JSON.stringify(error, null, 2));
@@ -550,8 +542,6 @@ export class ModelController {
       throw new BadRequestException("previewKey must be a string");
     }
 
-    // Described as any fact create (#1102): authored by the session's
-    // username, written where the payload says, which must be a UID.
     const caller: Record<string, any> = {
       collection_uid: model.meta?.collection?.uid,
     };
@@ -674,7 +664,6 @@ export class ModelController {
     @User() user: AuthenticatedRequest["user"],
     @Body() body: { rootUid?: Uid; spec?: any },
   ) {
-    // UIDs are text (#32): a JSON number is a 400
     const rootUid = readUid("rootUid", body?.rootUid);
     const spec = body?.spec;
 
@@ -901,14 +890,10 @@ export class ModelController {
       throw new BadRequestException("Drafts array cannot be empty");
     }
 
-    // Portal describes the caller and Archivist decides, creates (#1102) and
-    // updates (#1051) alike, every draft before any is written.
     for (const draft of drafts) {
       if (!draft || typeof draft !== "object") {
         throw new BadRequestException("Each draft must be an object");
       }
-      // UIDs are text (#32): "1"-"99" is a new fact, any other UID an
-      // existing one; a JSON number is neither, and a 400.
       readUid("fact_uid", draft.fact_uid);
       if (isTempUid(draft.fact_uid)) {
         describeFactCreateForRest(draft, user);

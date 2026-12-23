@@ -93,9 +93,6 @@ export class PullHandlers {
     if (!sent || !Array.isArray(sent)) {
       throw new Error("Drafts array is required");
     }
-    // A draft with a temp fact UID is a create, any other an edit (the
-    // test prepareDraftsForPersist uses for isNew); each is cleaned of the
-    // history columns the same way as the fact actions (#1452).
     const drafts = sent.map(({ fact_uid, ...rest }: any) =>
       isTempUid(fact_uid)
         ? forWireCreate({ fact_uid, ...rest })
@@ -108,11 +105,9 @@ export class PullHandlers {
 
     this.logger.debug(`Executing push persist for ${drafts.length} drafts`);
 
-    // Prepare drafts for persistence (resolve UIDs and capture isNew state)
     const preparedDrafts =
       await this.pushService.prepareDraftsForPersist(drafts);
 
-    // Persist the prepared drafts with upsert logic
     const result = await this.pushService.persist(preparedDrafts, scope);
 
     return result;

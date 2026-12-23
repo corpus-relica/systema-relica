@@ -11,11 +11,6 @@ import { ValidationService } from "../../validation/validation.service";
 import { ThingChangeBus } from "../../events/thing-change-bus.service";
 import { KindsService } from "../../kinds/kinds.service";
 
-/**
- * #1453: `effective_from` and `latest_update` are timestamptz since
- * migration 036, so a stated value reaches Postgres only when it is a date,
- * and no query compares them with text.
- */
 describe("fact date columns (#1453)", () => {
   const NOW = "2026-11-30T12:00:00.000Z";
 
@@ -28,7 +23,6 @@ describe("fact date columns (#1453)", () => {
     expect(statedTimestamp("2023-12-12T21:25:00+02:00")).toBe(
       "2023-12-12T19:25:00.000Z",
     );
-    // Postgres's own text for a timestamptz
     expect(statedTimestamp("2026-03-22 20:31:42.295816+00")).toBe(
       "2026-03-22T20:31:42.295Z",
     );
@@ -97,7 +91,6 @@ describe("fact date columns (#1453)", () => {
     ).toBe("1999-05-04T00:00:00.000Z");
   });
 
-  /** A FactService over one stored fact, recording the UPDATE it sends */
   const editingService = async () => {
     const stored = {
       fact_uid: "555",
@@ -180,7 +173,6 @@ describe("fact date columns (#1453)", () => {
     expect(sql).not.toContain("effective_from");
     expect(params).toEqual(["555", "New"]);
 
-    // Only unreadable text: nothing to write, the stored row answers
     execQuery.mockClear();
     await factService.upsertFact("555", { latest_update: "2023-02-31" }, null);
     expect(updateCall()).toBeUndefined();
@@ -205,7 +197,6 @@ describe("fact date columns (#1453)", () => {
     expect(order("latest_update", "ASC")).toBe(
       "ORDER BY latest_update ASC NULLS LAST",
     );
-    // A UID column sorts by length, then text (#29): 999 before 1000.
     expect(order("fact_uid", "ASC")).toBe(
       'ORDER BY length(fact_uid), fact_uid COLLATE "C"',
     );

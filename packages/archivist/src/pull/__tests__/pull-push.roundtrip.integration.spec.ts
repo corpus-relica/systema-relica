@@ -25,7 +25,6 @@ describe("Pull/Push roundtrip (integration)", () => {
   let environmentReady = true;
 
   const testSuffix = Date.now() % 1000000;
-  // Fixture UIDs: counted as numbers, used as UIDs (text)
   const uid = (n: number): Uid => String(n);
   const rootNumber = 950000000 + testSuffix;
   const rootUid = uid(rootNumber);
@@ -47,15 +46,15 @@ describe("Pull/Push roundtrip (integration)", () => {
   const collectionName = "Integration Roundtrip Collection";
 
   const pullSpec: PullSpec = {
-    _type: ["1225", "1000000022"], // meeting
+    _type: ["1225", "1000000022"],
     name: { _field: "lh_object_name" },
     period: {
       _via: "4872",
-      _type: ["1225", "2064"], // period
+      _type: ["1225", "2064"],
       name: { _field: "rh_object_name" },
       start_point: {
         _via: "1384",
-        _type: ["1225", "550023"], // point in time
+        _type: ["1225", "550023"],
         name: { _field: "rh_object_name" },
         value: {
           _via: "5025",
@@ -89,7 +88,6 @@ describe("Pull/Push roundtrip (integration)", () => {
     },
   };
 
-  // Seed drafts, in order. The fact UIDs are assigned when they are stored.
   const seedDrafts: Array<Partial<PushFactDraft> & { rel_type_name: string }> =
     [
       {
@@ -227,7 +225,6 @@ describe("Pull/Push roundtrip (integration)", () => {
   const sortByFactUid = (a: ComparableFact, b: ComparableFact) =>
     compareUids(a.fact_uid, b.fact_uid);
 
-  // The stored seed rows, in draft order (seedFacts[i] stores seedDrafts[i]).
   let seedFacts: PushFactDraft[] = [];
   const seedFactUid = (index: number) => seedFacts[index].fact_uid;
 
@@ -244,10 +241,6 @@ describe("Pull/Push roundtrip (integration)", () => {
     ["5586", "has information"],
   ]);
 
-  /**
-   * Store drafts through FactService; returns the stored rows in order. The
-   * service assigns the fact UIDs (a draft's own fact_uid is ignored).
-   */
   const insertFactRows = (
     drafts: Array<Partial<PushFactDraft> & { rel_type_name?: string }>,
   ) =>
@@ -286,8 +279,6 @@ describe("Pull/Push roundtrip (integration)", () => {
 
     await uidService.onModuleInit();
 
-    // PullService and FactService are built by hand (not in the testing
-    // module) so PushService keeps its optional dependencies unresolved.
     redis = e2eRedis({ lazyConnect: true });
     await redis.connect();
     const linearizationService = new LinearizationService(
@@ -318,14 +309,11 @@ describe("Pull/Push roundtrip (integration)", () => {
     seedFacts = await insertFactRows(seedDrafts);
   });
 
-  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (redis) {
       try {
         redis.disconnect();
-      } catch {
-        /* ignore */
-      }
+      } catch {}
     }
 
     if (testingModule) {
@@ -430,7 +418,6 @@ describe("Pull/Push roundtrip (integration)", () => {
     expect(existingFactsComparable).toEqual(getExpectedComparableFacts());
 
     const newFacts = facts.filter((fact) => Number(fact.fact_uid) < 100);
-    // Expect 2 facts: relationship + classification (participant is classified as person)
     expect(newFacts).toHaveLength(2);
     const relationFact = newFacts.find((f) => f.rel_type_uid === "5644");
     expect(relationFact).toBeDefined();
@@ -509,7 +496,6 @@ describe("Pull/Push roundtrip (integration)", () => {
     const persistedRootUid = placeholderMapping.get(newPayload._uid!);
     expect(isStoredUid(persistedRootUid)).toBe(true);
 
-    // FactService assigns its own fact UIDs; the entity UIDs are kept.
     await insertFactRows(preparedDrafts);
 
     const persisted = await pullService.pull(persistedRootUid!, pullSpec, [
@@ -541,12 +527,10 @@ describe("Pull/Push roundtrip (integration)", () => {
       return;
     }
 
-    // Step 1: Pull existing data (includes _factUid metadata)
     const pullResult = await pullService.pull(rootUid, pullSpec, [
       collectionUid,
     ]);
 
-    // Step 2: Deep clone and STRIP all _factUid to simulate client not preserving them
     const payloadWithoutFactUids = JSON.parse(JSON.stringify(pullResult));
 
     function stripFactUids(obj: any): void {
@@ -561,14 +545,12 @@ describe("Pull/Push roundtrip (integration)", () => {
 
     stripFactUids(payloadWithoutFactUids);
 
-    // Step 3: Scaffold should AUTO-DETECT existing facts by triplet (no _factUid needed)
     const { facts } = await pushService.scaffold(
       pullSpec,
       payloadWithoutFactUids,
       [collectionUid],
     );
 
-    // Step 4: Verify scaffold found existing fact_uids (not placeholders)
     const periodRelationFact = facts.find(
       (f) =>
         f.lh_object_uid === rootUid &&
@@ -576,7 +558,7 @@ describe("Pull/Push roundtrip (integration)", () => {
         f.rh_object_uid === periodUid,
     );
     expect(periodRelationFact).toBeDefined();
-    expect(periodRelationFact!.fact_uid).toBe(seedFactUid(1)); // Should match existing fact
+    expect(periodRelationFact!.fact_uid).toBe(seedFactUid(1));
 
     const startPointRelationFact = facts.find(
       (f) =>
@@ -585,13 +567,13 @@ describe("Pull/Push roundtrip (integration)", () => {
         f.rh_object_uid === startPointUid,
     );
     expect(startPointRelationFact).toBeDefined();
-    expect(startPointRelationFact!.fact_uid).toBe(seedFactUid(2)); // Should match existing fact
+    expect(startPointRelationFact!.fact_uid).toBe(seedFactUid(2));
 
     const startValueRelationFact = facts.find(
       (f) => f.lh_object_uid === startPointUid && f.rel_type_uid === "5025",
     );
     expect(startValueRelationFact).toBeDefined();
-    expect(startValueRelationFact!.fact_uid).toBe(seedFactUid(3)); // Should match existing fact
+    expect(startValueRelationFact!.fact_uid).toBe(seedFactUid(3));
 
     const participantAlphaFact = facts.find(
       (f) =>
@@ -600,7 +582,7 @@ describe("Pull/Push roundtrip (integration)", () => {
         f.rh_object_uid === participantAlphaUid,
     );
     expect(participantAlphaFact).toBeDefined();
-    expect(participantAlphaFact!.fact_uid).toBe(seedFactUid(6)); // Should match existing fact
+    expect(participantAlphaFact!.fact_uid).toBe(seedFactUid(6));
 
     const participantBetaFact = facts.find(
       (f) =>
@@ -609,7 +591,7 @@ describe("Pull/Push roundtrip (integration)", () => {
         f.rh_object_uid === participantBetaUid,
     );
     expect(participantBetaFact).toBeDefined();
-    expect(participantBetaFact!.fact_uid).toBe(seedFactUid(7)); // Should match existing fact
+    expect(participantBetaFact!.fact_uid).toBe(seedFactUid(7));
 
     const informationFact = facts.find(
       (f) =>
@@ -618,13 +600,10 @@ describe("Pull/Push roundtrip (integration)", () => {
         f.rh_object_uid === informationUid,
     );
     expect(informationFact).toBeDefined();
-    expect(informationFact!.fact_uid).toBe(seedFactUid(8)); // Should match existing fact
+    expect(informationFact!.fact_uid).toBe(seedFactUid(8));
 
-    // Step 5: Verify NO placeholder fact_uids were created
-    // With field-based lookup implemented for all fact types (including root classification),
-    // scaffold should find all existing facts and create zero placeholders
     const placeholderFacts = facts.filter((f) => isTempUid(f.fact_uid));
-    expect(placeholderFacts.length).toBe(0); // Zero placeholders - all facts found via lookup
+    expect(placeholderFacts.length).toBe(0);
   });
 });
 

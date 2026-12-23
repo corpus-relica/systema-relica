@@ -121,29 +121,29 @@ export class ModelService {
     }
   }
 
+  /**
+   * Answers a thing in the shape a spec gives, from the caller's collections,
+   * with its supertypes as `_taxonomy` when they can be read.
+   */
   async fetchPull(rootUid: Uid, spec: any, visibleCollections: Uid[]) {
     try {
       this.logger.debug(`Fetching pull result for UID ${rootUid}`);
 
-      // Get the pull result from Clarity
       const result = await this.clarityClient.fetchPull(
         rootUid,
         spec,
         visibleCollections,
       );
 
-      // Add _taxonomy to the result by default (using specialization hierarchy)
       try {
         const hierarchy = await this.archivistClient.getSpecializationHierarchy(
           rootUid,
           visibleCollections,
         );
 
-        // Extract UIDs from entities array (already ordered specific → general)
         const taxonomy = hierarchy?.entities?.map((c) => c.uid) || [];
 
         if (taxonomy.length > 0) {
-          // Add _taxonomy to the result
           if (result?.data?.result) {
             result.data.result._taxonomy = taxonomy;
           } else if (result?.result) {
@@ -155,7 +155,6 @@ export class ModelService {
           );
         }
       } catch (taxonomyError) {
-        // If taxonomy fetch fails, log warning but don't fail the whole request
         this.logger.warn(
           `Failed to fetch taxonomy for pull result (uid: ${rootUid}):`,
           taxonomyError,
@@ -198,8 +197,9 @@ export class ModelService {
   }
 
   /**
-   * Preview, check and write one payload on Clarity2 (#1261). Refused,
-   * written and uncertain are all answers; a denial of the caller is thrown.
+   * Previews, checks and writes one payload. Refused, written and uncertain
+   * are all answers.
+   * @throws when the caller may not write there
    */
   async submitModel(payload: SubmitModelPayload): Promise<SubmitModelResult> {
     const result = await this.clarityClient.submitModel(payload);
