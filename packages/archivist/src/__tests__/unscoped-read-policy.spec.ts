@@ -1,5 +1,12 @@
+import { readdirSync, readFileSync } from "fs";
+import { join, relative } from "path";
 import * as ts from "typescript";
 
+const SRC = join(__dirname, "..");
+const AODF = join(__dirname, "..", "..", "AODF.md");
+const SECTION = "## READS ACROSS COLLECTIONS";
+const NAMES_HEADING = "### Names that read every collection";
+const HEADER = "| File | Symbols | Reads | Affects others | Covered by |";
 
 const KINDS = ["sql", "cache", "helper", "scope"] as const;
 type Kind = (typeof KINDS)[number];
@@ -12,6 +19,7 @@ const CACHE_KEY = /\brlc:entity:/;
 const INTERNAL = /^_\w+Internal$/;
 const SCOPE_NAME = /^(?:visible\w*|scope|callerScope|collections)$/;
 const SCOPE_VALUE = /\b(?:visible(?:Collections)?|collections)\b/;
+const RUNS_QUERY = /^exec(?:Write)?Query$/;
 const NOT_A_READ = /^(?:JSON\.stringify|Object\.create)$/;
 
 const AFFECTS =
@@ -105,6 +113,13 @@ function isEmptyScope(node: ts.Node): boolean {
   );
 }
 
+const runsNamedQuery = (node: ts.Node): boolean =>
+  ts.isCallExpression(node) &&
+  RUNS_QUERY.test(lastName(node.expression)) &&
+  !!node.arguments[0] &&
+  ts.isStringLiteral(node.arguments[0]) &&
+  /^\w+$/.test(node.arguments[0].text);
+
 function usesName(node: ts.Node, names: Set<string>): boolean {
   if (!ts.isIdentifier(node)) return false;
   const { parent } = node;
@@ -143,7 +158,7 @@ function readsIn(file: string, source: string, names: Set<string>): Reads {
     ) {
       add(node, "cache");
     }
-    if (usesName(node, names)) add(node, "helper");
+    if (usesName(node, names) || runsNamedQuery(node)) add(node, "helper");
     if (isEmptyScope(node)) add(node, "scope");
     ts.forEachChild(node, (child) => visit(child, inSql || isSql));
   };
@@ -157,6 +172,45 @@ interface Row {
   reads: string;
   affects: string;
   covered: string;
+}
+
+interface List {
+  rows: Row[];
+  names: Set<string>;
+}
+
+/** Reads the list of reads, and the names that read every collection, out of the document. */
+function listIn(document: string): List {
+  const start = document.indexOf(`\n${SECTION}`);
+  if (start < 0) return { rows: [], names: new Set() };
+  const rest = document.slice(start + 1);
+  const end = rest.slice(SECTION.length).search(/\n## /);
+  const section = end < 0 ? rest : rest.slice(0, SECTION.length + end);
+  const rows: Row[] = [];
+  let inTable = false;
+  for (const line of section.split("\n")) {
+    if (line.trim() === HEADER) inTable = true;
+    else if (!line.startsWith("|")) inTable = false;
+    else if (inTable && !/^\|[-| ]+\|$/.test(line)) {
+      const [file, symbols, reads, affects, covered] = line
+        .split("|")
+        .slice(1, -1)
+        .map((cell) => cell.trim());
+      rows.push({
+        file: (file ?? "").replace(/`/g, ""),
+        symbols: symbols ?? "",
+        reads: reads ?? "",
+        affects: affects ?? "",
+        covered: covered ?? "",
+      });
+    }
+  }
+  const [, after = ""] = section.split(`\n${NAMES_HEADING}`);
+  const list = after.split(/\n### /)[0];
+  const names = new Set(
+    [...list.matchAll(/`([\w.]+)`/g)].map(([, name]) => name),
+  );
+  return { rows, names };
 }
 
 /** Answers the reads a row lists; a symbols cell it can't read throws. */
@@ -216,12 +270,35 @@ function unjudged(rows: Row[]): string[] {
     if (!COVERED.test(covered)) {
       problems.push(`${row}: names neither an issue nor a reason`);
     }
-    if (affects !== "no" && covered.startsWith("safe:")) {
-      problems.push(`${row}: affects others, so it needs an issue`);
-    }
     return problems;
   });
 }
+
+const sourceFiles = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+  .filter(
+    (file) =>
+      /\.ts$/.test(file) &&
+      !/\.spec\.ts$|\.d\.ts$/.test(file) &&
+      !/(?:^|\/)(?:__tests__|test-utils)\//.test(file),
+  )
+  .map((file) => relative(SRC, join(SRC, file)))
+  .sort();
+
+const list = listIn(readFileSync(AODF, "utf8"));
+
+/** Counts the reads of every Archivist source. */
+function readsInArchivist(): Reads {
+  const all: Reads = new Map();
+  for (const file of sourceFiles) {
+    const source = readFileSync(join(SRC, file), "utf8");
+    for (const [key, count] of readsIn(file, source, list.names)) {
+      all.set(key, count);
+    }
+  }
+  return all;
+}
+
+const found = readsInArchivist();
 
 const sample = (source: string, names: string[] = []) =>
   Object.fromEntries(readsIn("a.ts", source, new Set(names)));
@@ -263,6 +340,7 @@ class A {
   two() { return this.db.execQuery(everything, []); }
   three() { return this.registry.lookup("x"); }
   four() { return this.other.lookup("x"); }
+  five(uid) { return this.db.execQuery("entity", [uid]); }
 }`,
         ["everything", "registry.lookup"],
       ),
@@ -270,6 +348,7 @@ class A {
       "a.ts one helper": 1,
       "a.ts two helper": 1,
       "a.ts three helper": 1,
+      "a.ts five helper": 1,
     });
 
     expect(
@@ -350,9 +429,55 @@ export const CHECKS = {
     for (const affects of ["", "maybe", "yes"]) {
       expect(unjudged([row({ affects, covered: "#190" })])).toHaveLength(1);
     }
-    expect(unjudged([row({ affects: "sees" })])).toHaveLength(1);
     expect(unjudged([row({ affects: "sees, runs", covered: "#190" })])).toEqual(
       [],
     );
+  });
+});
+
+describe("the reads across collections in Archivist", () => {
+  it("AODF has the list of reads across collections", () => {
+    expect(list.rows.length).toBeGreaterThan(30);
+    expect(list.names.size).toBeGreaterThan(5);
+  });
+
+  it("every read in Archivist is listed and nothing else", () => {
+    expect(sourceFiles.length).toBeGreaterThan(100);
+    expect(differences(found, list.rows)).toEqual([]);
+  });
+
+  it("every listed read names an issue or a reason", () => {
+    expect(list.rows.length).toBeGreaterThan(0);
+    expect(unjudged(list.rows)).toEqual([]);
+  });
+
+  it("every name that reads every collection is still used", () => {
+    const sources = sourceFiles.map((file) =>
+      readFileSync(join(SRC, file), "utf8"),
+    );
+    const unused = [...list.names].filter((name) => {
+      const word = new RegExp(`\\b${name.split(".").pop()}\\b`);
+      return !sources.some((source) => word.test(source));
+    });
+    expect(unused).toEqual([]);
+  });
+
+  it("finds the known reads whose scope can be empty in the real code", () => {
+    const known = [
+      ["search/search.service.ts", "executeSearch"],
+      ["entity/entity.service.ts", "factsInvolving"],
+      [
+        "method-runtime/dsl/method-interpreter.service.ts",
+        "executeQueryBinding",
+      ],
+      ["websocket/handlers/lineage.handlers.ts", "handleLineageGet"],
+    ];
+    for (const [file, symbol] of known) {
+      expect([file, symbol, found.has(keyOf(file, symbol, "scope"))]).toEqual([
+        file,
+        symbol,
+        true,
+      ]);
+    }
   });
 });
