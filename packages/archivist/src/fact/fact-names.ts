@@ -99,7 +99,7 @@ export class FactNames {
         if (name) fact.rel_type_name = name;
       }
     }
-    await this.fillThingNames(facts, visible);
+    await this.fillEntityNames(facts, visible);
   }
 
   /**
@@ -211,9 +211,9 @@ export class FactNames {
   /**
    * Names each side of these facts that has no name yet, from the other facts
    * here, else from what the caller sees, else by the name everyone has for it.
-   * A new thing, and a name that a fact is giving, are left without one.
+   * A new entity, and a name that a fact is giving, are left without one.
    */
-  private async fillThingNames(
+  private async fillEntityNames(
     facts: any[],
     visible: Uid[] | null,
   ): Promise<void> {

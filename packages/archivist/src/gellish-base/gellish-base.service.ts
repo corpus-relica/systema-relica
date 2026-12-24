@@ -78,7 +78,7 @@ export class GellishBaseService {
   ) {}
 
   /**
-   * Answers the nature and category of each thing, from the facts the caller
+   * Answers the nature and category of each entity, from the facts the caller
    * sees. With `depth`, also how many steps it stands below its category's
    * root.
    */
@@ -263,7 +263,7 @@ export class GellishBaseService {
   };
 
   /**
-   * Answers the facts that place a thing in the taxonomy: its supertypes, and
+   * Answers the facts that place an entity in the taxonomy: its supertypes, and
    * what it is a value of. Null reads every collection.
    */
   private _getTaxonomyFactsImpl = async (
@@ -435,7 +435,7 @@ export class GellishBaseService {
   };
 
   /**
-   * Answers the facts that define these things, from every collection: their
+   * Answers the facts that define these entities, from every collection: their
    * supertypes, their kinds, and what they are values of.
    */
   getGroundingFacts = async (uids: Uid[]) => {
@@ -452,7 +452,7 @@ export class GellishBaseService {
   };
 
   /**
-   * Answers the thing with this classification and name (in any case) that the
+   * Answers the entity with this classification and name (in any case) that the
    * caller can see, the lowest fact UID first; undefined when there is none.
    */
   findEntityByClassificationAndName = async (
@@ -627,7 +627,7 @@ export class GellishBaseService {
     `,
       [levels, await this.grantRelations()],
     );
-    const grants = await this.playerFirst(stored);
+    const grants = await this.withPlayerOnLeft(stored);
     return grants
       .filter((fact) => levels.includes(fact.lh_object_uid))
       .sort((a, b) => compareUids(a.fact_uid, b.fact_uid));
@@ -696,10 +696,10 @@ export class GellishBaseService {
   };
 
   /**
-   * Answers every name a thing has in the facts the caller sees; null reads
-   * every collection, for internal callers. A thing's own defining names come
+   * Answers every name an entity has in the facts the caller sees; null reads
+   * every collection, for internal callers. An entity's own defining names come
    * first, then a relation's base phrases, synonyms and inverse phrases, so the
-   * first is the thing's name.
+   * first is the entity's name.
    */
   getNames = async (
     uid: Uid,
@@ -709,7 +709,9 @@ export class GellishBaseService {
     return result.allNames;
   };
 
-  /** Answers a thing's names as getNames does, and which are inverse phrases. */
+  /**
+   * Answers an entity's names as getNames does, and which are inverse phrases.
+   */
   getNamesWithInverses = async (
     uid: Uid,
     visibleCollections: Uid[] | null,
@@ -883,7 +885,7 @@ export class GellishBaseService {
   /**
    * Answers role grants with the player on the left and the role on the right.
    */
-  private playerFirst = async (facts: Fact[]): Promise<Fact[]> => {
+  private withPlayerOnLeft = async (facts: Fact[]): Promise<Fact[]> => {
     if (facts.length === 0) return [];
     const relations = [...new Set(facts.map((f) => f.rel_type_uid))];
     const wordings = await new FactNames(
@@ -925,7 +927,7 @@ export class GellishBaseService {
     `,
       [levels, visibleCollections, await this.grantRelations()],
     );
-    const grants = await this.playerFirst(stored);
+    const grants = await this.withPlayerOnLeft(stored);
     for (const level of levels) {
       const atLevel = grants.filter((fact) => fact.rh_object_uid === level);
       if (atLevel.length > 0) {

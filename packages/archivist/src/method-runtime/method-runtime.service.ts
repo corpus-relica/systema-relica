@@ -134,9 +134,10 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Runs a method on a thing and answers what it returned. All or nothing: when it
-   * fails, takes too long, or would write a fact Submit's check refuses, nothing is
-   * written. Inside a dry run or a script it writes only as that run does.
+   * Runs a method on an entity and answers what it returned. All or nothing:
+   * when it fails, takes too long, or would write a fact Submit's check
+   * refuses, nothing is written. Inside a dry run or a script it writes only as
+   * that run does.
    * @throws MethodWritesRefused with the reasons, when the check refuses
    */
   async invoke(
@@ -244,8 +245,8 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Runs a method on a thing, in the scope its caller opened, and answers what
-   * it returned.
+   * Runs a method on an entity, in the scope its caller opened, and answers
+   * what it returned.
    * @throws if nothing answers the name, or method calls are nested too deep
    */
   private async _invoke(
@@ -338,9 +339,9 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Lists the methods a thing answers to, those of the nearest kind first, each
-   * marked as its own kind's or inherited. With `forIndividuals`, those that a
-   * kind's individuals answer to.
+   * Lists the methods an entity answers to, those of the nearest kind first,
+   * each marked as its own kind's or inherited. With `forIndividuals`, those
+   * that a kind's individuals answer to.
    * @throws if an individual is asked for its individuals' methods
    */
   async listMethods(
@@ -383,8 +384,8 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Answers which method a name would run on a thing, the kind that defines it
-   * and the parameters it takes. Runs nothing.
+   * Answers which method a name would run on an entity, the kind that defines
+   * it and the parameters it takes. Runs nothing.
    * @throws if nothing answers the name
    */
   async resolve(
@@ -924,9 +925,9 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Answers whether a thing takes methods as a kind or as an individual, one in
-   * no category included; undefined for a fact.
-   * @throws if no fact says what the thing is
+   * Answers whether an entity takes methods as a kind or as an individual, one
+   * in no category included; undefined for a fact.
+   * @throws if no fact says what the entity is
    */
   private async dispatchNatureOf(
     entityUid: Uid,
@@ -942,8 +943,8 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Answers the kind a thing takes its methods from, the kinds to look for one
-   * on, nearest first, and whose methods it takes: a kind's own, or an
+   * Answers the kind an entity takes its methods from, the kinds to look for
+   * one on, nearest first, and whose methods it takes: a kind's own, or an
    * individual's.
    * @throws for a fact, and for a value that takes no methods
    */

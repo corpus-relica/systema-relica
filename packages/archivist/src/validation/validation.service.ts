@@ -31,9 +31,9 @@ export class ValidationService {
   ) {}
 
   /**
-   * Answers whether a thing can play a role. A new thing can play any, and a
-   * number what its kind of number can. `kindOverride` judges a thing as if it
-   * had another kind.
+   * Answers whether an entity can play a role. A new entity can play any, and a
+   * number what its kind of number can. `kindOverride` judges an entity as if
+   * it had another kind.
    */
   async canPlayRoleP(
     entity_uid: Uid,
@@ -95,7 +95,7 @@ export class ValidationService {
   }
 
   /**
-   * Answers whether `name` is one of a thing's names in the facts the caller
+   * Answers whether `name` is one of an entity's names in the facts the caller
    * sees, and if not, the names it has there. A null `visible` counts every
    * collection.
    */
@@ -141,8 +141,8 @@ export class ValidationService {
   }
 
   /**
-   * Answers whether `name` names the thing on one side of a fact: a universal
-   * thing by its own name, anything else by a name the caller sees.
+   * Answers whether `name` names the entity on one side of a fact: a universal
+   * entity by its own name, anything else by a name the caller sees.
    */
   private async validateSideName(
     uid: Uid,
@@ -211,8 +211,8 @@ export class ValidationService {
   }
 
   /**
-   * Answers whether a fact gives a thing a name: a naming relation, with the
-   * same thing on both sides.
+   * Answers whether a fact gives an entity a name: a naming relation, with the
+   * same entity on both sides.
    */
   private async isNameFactP(
     lh_object_uid: Uid,
@@ -228,16 +228,16 @@ export class ValidationService {
     return facts.some((f) => f.rh_object_uid === ALIAS_FOR_A_TERM);
   }
 
-  /** Answers whether a UID stands for a new thing. */
+  /** Answers whether a UID stands for a new entity. */
   private isTempUID(uid: Uid) {
     return isTempUid(uid);
   }
 
   /**
-   * Answers whether a fact is well formed: its names are the things' own, and
+   * Answers whether a fact is well formed: its names are the entities' own, and
    * each side can play its role. Names count, and are listed in a refusal, only
    * from facts the caller sees in `visible`; null counts every collection.
-   * `kindOverride` judges a thing as if it had another kind.
+   * `kindOverride` judges an entity as if it had another kind.
    */
   async simpleValidateBinaryFact(
     fact,

@@ -341,7 +341,7 @@ export class PortalGateway extends BaseGateway {
 
   /**
    * Answers what the call answers. A denial is thrown as forbidden, and a fact
-   * naming a thing the caller can't see as a bad request, each with its
+   * naming an entity the caller can't see as a bad request, each with its
    * message.
    */
   private async forwardDenial<T>(call: () => Promise<T>): Promise<T> {
@@ -1317,7 +1317,7 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Answers the things whose name or meaning matches a query, among those the
+   * Answers the entities whose name or meaning matches a query, among those the
    * session sees. Refuses to narrow to a collection the session doesn't see.
    */
   @SubscribeMessage(PortalUserActions.HYBRID_SEARCH)
@@ -1359,7 +1359,7 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Answers which existing thing each mention means, among those the session
+   * Answers which existing entity each mention means, among those the session
    * sees.
    */
   @SubscribeMessage(PortalUserActions.RESOLVE)
@@ -1710,7 +1710,7 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Lists what cuts things off from "anything", to any signed-in user but a
+   * Lists what cuts entities off from "anything", to any signed-in user but a
    * guest, naming only what the session sees.
    */
   @SubscribeMessage(ReconcileActions.LIST_CUT_OFF)
@@ -1743,7 +1743,7 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Answers a request to attach a cut-off thing as the session's own, with its
+   * Answers a request to attach a cut-off entity as the session's own, with its
    * username as the new fact's author.
    * @throws forbidden for a guest, unauthorized for a session with no username,
    * and a bad request when a field is missing or wrong
@@ -1786,7 +1786,7 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Puts a cut-off thing under a kind. A refusal is part of the answer; a
+   * Puts a cut-off entity under a kind. A refusal is part of the answer; a
    * denial is thrown as forbidden.
    */
   @SubscribeMessage(ReconcileActions.ATTACH)

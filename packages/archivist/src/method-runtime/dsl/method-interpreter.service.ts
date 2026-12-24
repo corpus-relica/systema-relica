@@ -38,7 +38,7 @@ interface ResolvedRef {
 
 /**
  * Answers the UID a name in a method body stands for.
- * @throws if it stands for text, not a thing
+ * @throws if it stands for text, not an entity
  */
 const entityUidOf = (refName: string, ref: ResolvedRef): Uid => {
   if (ref.uid === null) {
@@ -55,7 +55,7 @@ const describe = (value: unknown): string =>
 
 /**
  * Answers whether a query must come back empty: one of its positive lines names
- * a value that stands for no thing.
+ * a value that stands for no entity.
  */
 const namesNothing = (
   binding: Extract<DSLBinding, { type: "query" | "gelQuery" }>,
@@ -79,7 +79,7 @@ interface FindOrNewValue {
 
 /**
  * Answers whether a fact would repeat a classification this run already gave
- * the same new thing. The first time, records it in `classified`.
+ * the same new entity. The first time, records it in `classified`.
  */
 const classifiesAgain = (
   value: FindOrNewValue | undefined,
@@ -549,8 +549,9 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Answers what each `let` of a method body stands for, names included, before any
-   * of its steps runs. Names and things found come from what the caller sees.
+   * Answers what each `let` of a method body stands for, names included, before
+   * any of its steps runs. Names and entities found come from what the caller
+   * sees.
    * @throws if a value it needs is missing or isn't what it should be
    */
   private async resolveBindings(
@@ -842,8 +843,8 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Answers what a one-line query of a method body finds: each thing on its
-   * open side, with the fact it is in. A name that stands for several things
+   * Answers what a one-line query of a method body finds: each entity on its
+   * open side, with the fact it is in. A name that stands for several entities
    * finds for all of them.
    * @throws if a name it uses stands for no UID, or its `[lhName=]` text is
    * empty
@@ -936,7 +937,7 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Answers what a query block of a method body finds: each thing on the open
+   * Answers what a query block of a method body finds: each entity on the open
    * side of its last positive line, with the fact it is in.
    * @throws if a line isn't one, or a name it uses stands for no UID
    */
@@ -1033,7 +1034,7 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Answers what a query found: from each fact, the thing on the side its last
+   * Answers what a query found: from each fact, the entity on the side its last
    * positive line leaves open, the right one when it leaves open both or
    * neither.
    */
@@ -1066,7 +1067,7 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Answers a named validator's verdict on these things.
+   * Answers a named validator's verdict on these entities.
    * @throws if no validator has that name
    */
   private async runAssertValidator(
@@ -1149,8 +1150,8 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Sets the columns that a step's `[key=$value]` pairs name on its fact: a
-   * thing's UID and name, or text. A name that isn't set, and empty text, set
+   * Sets the columns that a step's `[key=$value]` pairs name on its fact: an
+   * entity's UID and name, or text. A name that isn't set, and empty text, set
    * nothing.
    */
   private applyBracketMetadata(
@@ -1237,7 +1238,7 @@ export class MethodInterpreterService {
 
   /**
    * Answers a name with each `$variable` in it replaced by what it stands for:
-   * a parameter, a UID, a thing's name or a text. One that stands for nothing
+   * a parameter, a UID, an entity's name or a text. One that stands for nothing
    * leaves its own name.
    */
   private interpolateNameExpr(
@@ -1319,7 +1320,7 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Answers the UID of the thing that a step calls a method on.
+   * Answers the UID of the entity that a step calls a method on.
    * @throws if the name stands for no UID
    */
   private resolveCallTargetUid(
@@ -1337,9 +1338,9 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Answers the value that a step passes to the method it calls: a thing's UID,
-   * a text, or a parameter as it was sent. An `optional` one that isn't set is
-   * undefined.
+   * Answers the value that a step passes to the method it calls: an entity's
+   * UID, a text, or a parameter as it was sent. An `optional` one that isn't
+   * set is undefined.
    * @throws if one that isn't optional isn't set
    */
   private resolveCallArgValue(
@@ -1369,7 +1370,7 @@ export class MethodInterpreterService {
 
   /**
    * Answers the UID that one name for a method call's result stands for: the
-   * first thing it answered, else the first value it returned.
+   * first entity it answered, else the first value it returned.
    */
   private extractCapturedUid(
     result: import("../resolution/resolution.types").ResolvedResult,
