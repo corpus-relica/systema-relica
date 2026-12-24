@@ -13,7 +13,7 @@ import { groundingOf } from "../../fact/grounding";
 import { checkKey } from "../../stats/stats-checks.service";
 import { sweepKey } from "../../stats/stats-sweeps.service";
 import { AttachService } from "../attach.service";
-import { ADMIN_WHY } from "../cut-off.service";
+import { ADMIN_WHY, CutOffService } from "../cut-off.service";
 import {
   e2ePool,
   e2eRedis,
@@ -25,12 +25,6 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
 import { byUid } from "../../graph/uid-order";
 import { Uid } from "@relica/types";
 
-/**
- * #1397 on the file's clone: a dead end attached under a kind that reaches
- * "anything" grounds it and everything below it in one fact; every refusal
- * writes nothing. The caller owns `own` and sees every collection but
- * `hidden`; `shared` is visible but not theirs.
- */
 describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
   const PHYSICAL_OBJECT = "730044";
   const ROLE = "160170";
@@ -65,7 +59,6 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
       )
     ).rows;
 
-  /** Nowhere ← Collected ← Leaf, with a value of Leaf and an individual. */
   async function stranded(collection = own) {
     const tag = `${++n}`;
     const link = (
@@ -125,9 +118,6 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
          ORDER BY ${byUid("collection_uid")}`,
       )
     ).rows.map((row): Uid => row.collection_uid);
-    // #22: none of the three may define a target the tests attach under
-    // (on Gellish 2020, 1045 defines relation and 1047 correlation), or
-    // hiding it makes the target unseen and the attach is denied.
     const targetHomes = new Set(
       (
         await pgPool.query(
@@ -222,7 +212,6 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
     expect(await redis.get(checkKey("rootless-kinds"))).toBeNull();
     expect(await redis.get(sweepKey("rootless-kinds"))).toBeNull();
 
-    // A second attach finds a supertype and writes nothing more.
     const again = await attach(nowhere, PHYSICAL_OBJECT);
     expect(again).toEqual({
       outcome: "refused",
@@ -293,8 +282,73 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
     );
   }, 60000);
 
+  async function privateCollection() {
+    const [{ uid: kindUid }] = (
+      await pgPool.query(
+        "SELECT lh_object_uid AS uid FROM facts WHERE lh_object_name = 'personal collection of facts' AND rel_type_uid = '1146'",
+      )
+    ).rows;
+    const { uid } = await mintIndividual(factService, {
+      name: name("private collection"),
+      kindUid,
+    });
+    return {
+      uid,
+      owner: {
+        ...scope,
+        visibleCollections: [...scope.visibleCollections, uid],
+        writableCollections: [own, uid],
+      },
+    };
+  }
+
+  it("answers a definition the rule refuses with its reason", async () => {
+    const { nowhere, tag } = await stranded();
+    const { uid: secret, owner } = await privateCollection();
+    const target = await mintKind(factService, {
+      name: name("secret"),
+      parentUid: PHYSICAL_OBJECT,
+      collectionUid: secret,
+    });
+
+    for (const as of [owner, { ...owner, isAdmin: true }]) {
+      expect(await attach(nowhere, target.uid, as)).toEqual({
+        outcome: "refused",
+        reasons: [
+          `"${name(`Nowhere ${tag}`)}" is public, or would be, and can't rest on "${name("secret")}", which isn't public.`,
+        ],
+      });
+    }
+    expect(await factsAbout(nowhere)).toEqual([]);
+  }, 60000);
+
+  it("attaches in a public collection when a public fact builds on the break", async () => {
+    const { uid: secret, owner } = await privateCollection();
+    const { nowhere } = await stranded(secret);
+    await insertFacts(factService, [
+      {
+        lh_object_uid: "1",
+        lh_object_name: name("public child"),
+        rel_type_uid: SPECIALIZATION,
+        rh_object_uid: nowhere,
+        rh_object_name: name("Nowhere, publicly"),
+        collection_uid: own,
+      },
+    ]);
+
+    const { breaks } = await new CutOffService(graphService).list(owner, 500);
+    expect(breaks.find(({ uid }) => uid === nowhere)?.collection?.uid).toBe(
+      own,
+    );
+    expect(await attach(nowhere, PHYSICAL_OBJECT, owner)).toEqual(
+      expect.objectContaining({ outcome: "attached" }),
+    );
+    expect((await factsAbout(nowhere)).map((f) => f.collection_uid)).toEqual([
+      own,
+    ]);
+  }, 60000);
+
   it("refuses a thing nothing cut off hangs below", async () => {
-    // Defined nowhere, and its only subtype also has a grounded supertype.
     const root = await mintKind(factService, {
       name: name("grounded"),
       parentUid: PHYSICAL_OBJECT,

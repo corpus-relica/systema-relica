@@ -16,6 +16,7 @@ import { CacheService } from "../cache/cache.service";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { classifyDeleteAccess } from "../fact/delete-access";
 import { CreateDeniedError } from "../fact/create-access";
+import { definitionProblem } from "../fact/definition-access";
 import { splitDefinition } from "../fact/definition-split";
 import {
   ANYTHING,
@@ -245,6 +246,18 @@ export class AttachService {
         ? splitDefinition(clause, targetName)
         : { partial_definition: "", full_definition: "" }),
     };
+    const refused = self
+      ? null
+      : await definitionProblem(this.run, [fact], scope, {
+          introduced: [breakUid],
+        });
+    if (refused) {
+      const reason =
+        refused.problem.rule === "authority" ? ADMIN_WHY : refused.reason;
+      if (!reasons.some((given) => given === reason || given === GLOBAL_WHY)) {
+        reasons.push(reason);
+      }
+    }
     return {
       preview: { fact, fixes, hiddenFixes, category, reasons },
     };

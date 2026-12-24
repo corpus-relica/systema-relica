@@ -45,6 +45,20 @@ theirs to keep you from deleting it. They are told only that the UID "is
 unavailable", the same as for one that doesn't exist, and never its name.
 Making a thing public is what lets others write about it.
 
+A public entity is defined only by public facts (#178). Its supertypes, its
+classifications and the kinds it is a value of decide its category and its
+methods for everyone, so a fact that says one of those is refused in a private
+collection, an admin's too. In a public collection it needs someone who may
+change every public definition the entity already has, and what it rests on must
+be public as well. You can define your own entities under public kinds as you
+like, and write any other fact about a public entity in your own collection.
+"Anything" has no definition, and a date or a number has one that anyone may
+write. An admin is told which rule refused a fact; anyone else only that it was
+denied. An entity with several private definitions can't be made public one fact
+at a time: delete all but one, move that one to the public collection, and add
+the others there (#184 is about publishing a whole collection).
+`docs/dev/defining-facts.check.sql` lists private definitions of public entities.
+
 ## How to use one
 
 - List them: WS `entity:collections-get` (or `user:getCollections`), or

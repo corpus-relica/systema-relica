@@ -1,4 +1,11 @@
+import { publicCollectionsQuery } from "../fact/public-collections";
 import { byFactUid, byUid } from "../graph/uid-order";
+
+const linkOrder = `
+  (f.collection_uid IS NULL
+    OR f.collection_uid IN (${publicCollectionsQuery})) DESC,
+  ${byFactUid("f.fact_uid")}`;
+
 export const cutOffBreaksQuery = `
 WITH RECURSIVE
 tax AS MATERIALIZED (
@@ -86,7 +93,7 @@ pointing AS MATERIALIZED (
   FROM breaks br
   JOIN facts f ON f.rh_object_uid = br.b AND f.rel_type_uid IN ('1146', '1726', '1225')
   WHERE f.collection_uid IS NULL OR f.collection_uid = ANY($1::text[])
-  ORDER BY br.b, ${byFactUid("f.fact_uid")}
+  ORDER BY br.b, ${linkOrder}
 )
 SELECT br.b AS uid, br.shape, p.name, p.collection_uid, p.collection_name,
   (p.b IS NOT NULL) AS visible,
@@ -114,7 +121,7 @@ export const attachEndQuery = `
        FROM facts f
       WHERE f.rh_object_uid = $1 AND f.rel_type_uid IN ('1146', '1726', '1225')
         AND (f.collection_uid IS NULL OR f.collection_uid = ANY($2::text[]))
-      ORDER BY ${byFactUid("f.fact_uid")} LIMIT 1) AS pointed,
+      ORDER BY ${linkOrder} LIMIT 1) AS pointed,
     (SELECT f.lh_object_name FROM facts f
       WHERE f.lh_object_uid = $1 AND f.rel_type_uid IN ('1146', '1726', '1225')
         AND (f.collection_uid IS NULL OR f.collection_uid = ANY($2::text[]))

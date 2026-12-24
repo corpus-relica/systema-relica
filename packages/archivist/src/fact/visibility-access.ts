@@ -47,6 +47,16 @@ export interface UnavailableThing {
   uid: Uid;
 }
 
+/** Answers a test for the UIDs a write makes: those of new entities. */
+export function newInWrite({
+  introduced = [],
+  newIn = NEW_IN_FACT,
+}: WriteNews = {}): (column: NamedColumn, uid: Uid) => boolean {
+  const made = new Set<unknown>([...introduced, ...mintedInScope()]);
+  return (column, uid) =>
+    made.has(uid) || (newIn.includes(column) && isTempUid(uid));
+}
+
 export const seenDefinitionsQuery = `
   SELECT DISTINCT lh_object_uid AS uid FROM facts
    WHERE lh_object_uid = ANY($1::text[])
@@ -72,15 +82,14 @@ export async function unavailableThings(
   run: RunQuery,
   facts: Array<Record<string, unknown>>,
   visible: readonly Uid[],
-  { introduced = [], newIn = NEW_IN_FACT }: WriteNews = {},
+  news: WriteNews = {},
 ): Promise<UnavailableThing[]> {
-  const known = new Set<unknown>([...introduced, ...mintedInScope()]);
+  const isNew = newInWrite(news);
   const asked = facts.flatMap((fact, index) =>
     (Object.keys(NAMED_COLUMNS) as NamedColumn[]).flatMap((column) => {
       const uid = fact?.[column] as Uid | null | undefined;
       if (uid == null || (uid as string) === "") return [];
-      if (newIn.includes(column) && isTempUid(uid)) return [];
-      if (known.has(uid)) return [];
+      if (isNew(column, uid)) return [];
       if (typeof uid === "string" && universalNameOf(uid) !== null) return [];
       return [{ index, field: NAMED_COLUMNS[column], uid }];
     }),
