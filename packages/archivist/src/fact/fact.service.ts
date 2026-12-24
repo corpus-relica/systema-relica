@@ -1104,8 +1104,8 @@ export class FactService {
 
   /**
    * The check every new fact goes through. Throws unless the caller may store
-   * each of these facts (assertMayStore) and can see everything they name. `news` says what the write itself makes. A null `scope` always
-   * passes.
+   * each of these facts (assertMayStore) and can see everything they name.
+   * `news` says what the write itself makes. A null `scope` always passes.
    */
   async assertCreatesAllowed(
     facts: Array<PublicationFact & { collection_uid?: Uid | null }>,
