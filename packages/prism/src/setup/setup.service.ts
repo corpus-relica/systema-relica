@@ -482,6 +482,10 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     };
   }
 
+  /**
+   * Answers the kind "personal collection of facts", made if it is missing;
+   * null when it could not be made.
+   */
   private async ensurePersonalCollectionType(): Promise<Uid | null> {
     const existing = await this.postgresService.query(
       `SELECT lh_object_uid FROM facts
@@ -523,6 +527,10 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     return null;
   }
 
+  /**
+   * Answers the group "public fact collections", made if it is missing; null
+   * when it could not be made.
+   */
   private async ensurePublicFactCollections(): Promise<Uid | null> {
     const existing = await this.postgresService.query(
       `SELECT lh_object_uid FROM facts

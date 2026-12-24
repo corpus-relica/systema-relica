@@ -66,18 +66,18 @@ export class AttachService {
     this.graphService.execQuery(sql, params as any);
 
   /**
-   * Answers the fact that would put a cut-off thing under a kind, what that would
-   * fix, and why it would be refused. Writes nothing.
-   * @throws CreateDeniedError if the caller can't see the thing or the kind
+   * Answers the fact that would put a cut-off entity under a kind, what that
+   * would fix, and why it would be refused. Writes nothing.
+   * @throws CreateDeniedError if the caller can't see the entity or the kind
    */
   async preview(request: Attach, scope: DeleteScope): Promise<AttachPreview> {
     return (await this.judge(request, scope)).preview;
   }
 
   /**
-   * Puts a cut-off thing under a kind, or answers why not. One at a time, each
+   * Puts a cut-off entity under a kind, or answers why not. One at a time, each
    * judged on the graph as it is then.
-   * @throws CreateDeniedError if the caller can't see the thing or the kind
+   * @throws CreateDeniedError if the caller can't see the entity or the kind
    */
   attach(request: Attach, scope: DeleteScope): Promise<AttachResult> {
     const next = this.queue.then(() => this.attachNow(request, scope));
@@ -112,7 +112,10 @@ export class AttachService {
     };
   }
 
-  /** Drops the dashboard's stored results about things cut off from "anything". */
+  /**
+   * Drops the dashboard's stored results about entities cut off from
+   * "anything".
+   */
   private async forgetRootlessKinds() {
     try {
       await this.redis.del(
@@ -129,6 +132,11 @@ export class AttachService {
     return row as unknown as End;
   }
 
+  /**
+   * Answers what attaching a cut-off entity would write and fix, and every
+   * reason it would be refused.
+   * @throws CreateDeniedError when the caller can't see one of the two entities
+   */
   private async judge(
     { breakUid, targetUid, definition }: Attach,
     scope: DeleteScope,

@@ -2610,6 +2610,33 @@ $ref > 1225 > $missing
       expect(result.deletedFacts).toEqual(["7001", "9999"]);
     });
 
+    it("gives a name that a for_each borrowed its own value back after the loop", async () => {
+      mockQueryExecute.mockResolvedValueOnce(
+        gelResult([
+          {
+            fact_uid: "7001",
+            lh_object_uid: "100001",
+            lh_object_name: "E",
+            rh_object_uid: "200001",
+            rh_object_name: "P1",
+          },
+        ]),
+      );
+
+      const definition = [
+        "let $f = 9999",
+        "let [$fuid, $entity] = query: $entityUid > 1260 > *",
+        "for_each $f in $fuid:",
+        "  deprecate: $f",
+        "deprecate: $f",
+      ].join("\n");
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.deletedFacts).toEqual(["7001", "9999"]);
+    });
+
     it("should use single collection for_each (only factUids)", async () => {
       const mockRows = [
         {
@@ -4619,6 +4646,36 @@ $self > 1146 > $to [definedAs=$clause]
           "Cannot resolve DSL ref $target",
         );
       });
+    });
+  });
+
+  describe("a query with [lhName=]", () => {
+    it("keeps only the facts whose left name is the [lhName=] text", async () => {
+      const nameFact = (fact_uid: string, lh_object_name: string) => ({
+        fact_uid,
+        lh_object_uid: "100001",
+        lh_object_name,
+        rel_type_uid: "1981",
+        rh_object_uid: "100001",
+        rh_object_name: "scope",
+      });
+      mockQueryExecute.mockResolvedValue(
+        gelResult([nameFact("7001", "scope"), nameFact("7002", "spyglass")]),
+      );
+      mockCtx.params = { phrase: "scope" };
+
+      const result = await interpreter.execute(
+        [
+          "let $self = $entityUid.$entityName",
+          "let $named = query: $self > 1981 > $self [lhName=$phrase]",
+          "return $named",
+        ].join("\n"),
+        mockCtx,
+      );
+
+      expect(
+        (result.queryResults as any).$named.map((item: any) => item.factUid),
+      ).toEqual(["7001"]);
     });
   });
 

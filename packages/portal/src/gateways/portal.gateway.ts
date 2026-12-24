@@ -105,26 +105,10 @@ import { isUid, type Uid } from "@relica/types";
 import { uidsOf } from "../shared/uids";
 import { uidRefusalMessage } from "../shared/pipes";
 
-/**
- * The `origin` of every environment change made through this socket.
- *
- * The socket is the person's path: Viewfinder sends `PortalUserActions`, while
- * the agent changes the environment only over REST, where
- * `EnvironmentManagementService` stamps `"agent"` (ADR-027 §5 keeps the agent
- * off this socket). Stamped here and never read from the payload, the same rule
- * as the agent's side, so no client can label its changes as someone else's.
- * Without it Viewfinder's changes arrived with no origin, which reads as
- * unknown — indistinguishable from a reconcile repair or a deletion eviction.
- */
 const USER_ORIGIN: EnvironmentChangeOrigin = "user";
 
 interface ConnectedClient {
   userId: string;
-  /**
-   * The token's username claim, stamped as the author of this session's
-   * facts (#1102). Undefined for guests and for tokens minted before the
-   * claim existed; writes then refuse rather than fall back to the email.
-   */
   username?: string;
   environmentId?: string;
   socketToken?: string;
@@ -132,34 +116,9 @@ interface ConnectedClient {
   socket: Socket;
   visibleCollections?: Uid[];
   defaultCollectionId?: Uid | null;
-  /**
-   * Collections this account owns, the default included (#1288). Resolved
-   * at `auth` and kept current by Portal's own collection create and delete
-   * (`updateOwnedCollections`), so a new collection is usable at once on
-   * every socket of its owner.
-   */
   ownedCollections?: Uid[];
-  /**
-   * Graph individual (⊂ person 990010) representing the human behind this
-   * session's account (#1019). Mirrors the REST-side req.user.personUid so
-   * the two identity paths never drift; null/undefined = no mapping.
-   */
   personUid?: Uid | null;
-  /** From the validated JWT's admin claim; gates deletes (#1045). */
   isAdmin?: boolean;
-  /**
-   * The session's enriched access token, retained so Portal can forward it to
-   * NOUS and have NOUS act on-behalf-of this user rather than as a shared
-   * service identity (ADR-026, #987).
-   *
-   * Deliberately narrow: set only for non-guest sessions presenting a real
-   * 3-segment JWT, cleared with the rest of the client state on disconnect,
-   * and overwritten on re-auth. Undefined means "no forwardable credential" —
-   * callers must refuse to proceed rather than fall back to an unscoped call.
-   *
-   * NOTE: this puts a live user credential in Portal's process memory for the
-   * socket's lifetime. It is not logged and not returned in any ack.
-   */
   jwt?: string;
 }
 
@@ -193,22 +152,15 @@ export class PortalGateway extends BaseGateway {
     private readonly collectionsService: CollectionsService,
   ) {
     super("Portal");
-    // A collection created or dropped (over WS or REST) changes what its
-    // owner may see and write on every open socket (#1288).
     this.collectionsService.onOwnershipChange((userId, uid, change) =>
       this.updateOwnedCollections(userId, uid, change),
     );
-    // Set up the broadcast forwarding after initialization
     this.prismClient.setPortalGateway(this);
     this.apertureClient.setPortalGateway(this);
     this.nousClient.setPortalGateway(this);
   }
 
-  // Override connection handling for auth tracking
-  protected onClientConnect(client: Socket): void {
-    // Let base class handle the connection
-    // Portal-specific auth will be handled in auth handlers
-  }
+  protected onClientConnect(client: Socket): void {}
 
   protected onClientDisconnect(client: Socket): void {
     this.cleanupClientState(client);
@@ -236,19 +188,8 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Whether a credential is safe to forward to a downstream service that will
-   * present it to Portal's REST surface.
-   *
-   * Mirrors the rules in `AuthService.assertAccessTokenShape`, as a predicate
-   * rather than a throw: an unforwardable token must not fail the WS handshake
-   * (the WS path re-resolves scope server-side and works fine), it must only
-   * mean "no credential to forward".
-   *
-   * The `srt_` case is the one that matters. A machine token validates to
-   * `{userId, tokenType, tokenId}` with NO `visibleCollections`, so the REST
-   * guard falls back to `[]` — under default-deny every downstream read then
-   * returns empty with no error at all. Refusing to forward turns that silent
-   * wrong answer into a loud refusal.
+   * Answers whether a token can be sent on as the user's own: a session's
+   * access token, never an API token.
    */
   private isForwardableAccessToken(token: unknown): token is string {
     return (
@@ -294,7 +235,6 @@ export class PortalGateway extends BaseGateway {
   }
 
   private requireVisibleCollections(clientData: ConnectedClient): Uid[] {
-    // The scope is UID text (#32): a number would match nothing in Archivist.
     const visibleCollections = uidsOf(clientData.visibleCollections);
 
     if (visibleCollections.length === 0) {
@@ -307,9 +247,10 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * The caller's scope for this socket (#1045 deletes, #1072 collection
-   * updates): authenticated, not a guest, taken from the session and never
-   * from the payload. Archivist applies the rules.
+   * Answers the caller description of this socket's session, for Archivist to
+   * decide a write or a delete with.
+   * @throws unauthorized when nobody is signed in; forbidden for a guest,
+   * naming the `action`, or a session with no collections
    */
   private requireDeleteScope(client: Socket, action = "delete"): DeleteScope {
     const clientData = this.requireAuth(client);
@@ -325,8 +266,9 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * The caller description for defining, updating or removing a method: only
-   * an admin may (#1326; guests never are). Archivist checks it again.
+   * Answers the caller description of an admin, to define, update or remove a
+   * method.
+   * @throws forbidden for anyone else who is signed in
    */
   private requireMethodAuthor(client: Socket): DeleteScope {
     const scope = this.requireDeleteScope(client, "author methods");
@@ -337,8 +279,9 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * A signed-in admin, for actions on the whole system (#1381: cache
-   * rebuild). Guests are never admins.
+   * Answers the session of a signed-in admin.
+   * @throws unauthorized when nobody is signed in, forbidden for anyone but an
+   * admin
    */
   private requireAdmin(client: Socket): ConnectedClient {
     const clientData = this.requireAuth(client);
@@ -349,9 +292,8 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Setup actions answer only while setup isn't complete (#1381), for
-   * everyone, admins included: Prism drops them once it is, and would answer
-   * as if they had started.
+   * Throws once setup is complete, for everyone, admins included, and when
+   * Prism can't say whether it is.
    */
   private async requireSetupOpen(): Promise<void> {
     if (await this.prismClient.isSetupComplete()) {
@@ -360,9 +302,8 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * An export request as Prism gets it (#1381): the session's user, and the
-   * session's collections for Portal to scope it by. Prism and Archivist
-   * trust what they're sent, so the client's own claims are dropped.
+   * Answers an export request as the session's own: its user, and the
+   * collections it may read. What the payload claims of either is dropped.
    */
   private describeExport(
     client: Socket,
@@ -375,7 +316,11 @@ export class PortalGateway extends BaseGateway {
     return { request, visibleCollections };
   }
 
-  /** The request with `criteria.collections` narrowed to the caller's. */
+  /**
+   * Answers an export request that asks only for collections the session sees:
+   * the ones it names, else all of them.
+   * @throws forbidden when it names one the session doesn't see
+   */
   private describeScopedExport(client: Socket, payload: any): any {
     const { request, visibleCollections } = this.describeExport(
       client,
@@ -395,8 +340,9 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Answers what the call answers. Archivist's denial is thrown as forbidden, and a
-   * fact naming a thing the caller can't see as a bad request, with its message.
+   * Answers what the call answers. A denial is thrown as forbidden, and a fact
+   * naming an entity the caller can't see as a bad request, each with its
+   * message.
    */
   private async forwardDenial<T>(call: () => Promise<T>): Promise<T> {
     try {
@@ -415,7 +361,11 @@ export class PortalGateway extends BaseGateway {
     }
   }
 
-  /** This socket's session, as collection work needs it (#1288). */
+  /**
+   * Answers this socket's session as the caller of collection work.
+   * @throws unauthorized when nobody is signed in; forbidden for a guest or a
+   * session with no collections
+   */
   private collectionCaller(client: Socket): CollectionCaller {
     const clientData = this.requireAuth(client);
     if (clientData.isGuest) {
@@ -430,8 +380,8 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Keep every open socket of `userId` current after a collection it owns
-   * was created or dropped (#1288): scope is otherwise read only at `auth`.
+   * Adds a collection to, or takes it from, what every open socket of its owner
+   * may see and write.
    */
   private updateOwnedCollections(
     userId: string,
@@ -454,9 +404,11 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * The caller of a fact create (#1102): their scope for Archivist to decide
-   * with, and each fact described in place (author = the session's
-   * username, an absent collection = their default). Guests are refused.
+   * Answers the caller description for writing these facts, and completes each
+   * fact in place from the session: its author, and its collection when it
+   * names none.
+   * @throws forbidden for a guest, unauthorized for a session with no username,
+   * and a bad request for a fact it can't take
    */
   private describeCreate(client: Socket, facts: any[]): DeleteScope {
     const callerScope = this.requireDeleteScope(client, "write facts");
@@ -480,10 +432,9 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Who runs a method (#1454): the session's username and person UID, which
-   * Archivist writes as the author of every fact the method writes. No
-   * username refuses (unauthorized), never falling back to the email; a
-   * payload's own author is never read.
+   * Answers who runs a method: the session's username and person, who become
+   * the author of the facts it writes.
+   * @throws unauthorized when the session has no username
    */
   private methodCaller(client: Socket): MethodCaller {
     try {
@@ -521,13 +472,11 @@ export class PortalGateway extends BaseGateway {
           authResult.userId === "guest" ||
           !Number.isFinite(parsedUserId);
 
-        // Resolve visible collections for this session
         let visibleCollections: Uid[] = [];
         let defaultCollectionId: Uid | null = null;
         let ownedCollections: Uid[] = [];
         let personUid: Uid | null = null;
         if (isGuestSession) {
-          // Guest JWTs are setup-only. They should not receive general data access.
           visibleCollections = [];
           defaultCollectionId = null;
         } else {
@@ -551,7 +500,6 @@ export class PortalGateway extends BaseGateway {
           }
         }
 
-        // Resolve user's default environment and join Socket.IO room
         let environmentId: string | undefined;
         if (!isGuestSession) {
           try {
@@ -575,11 +523,6 @@ export class PortalGateway extends BaseGateway {
           isGuest: isGuestSession,
         });
 
-        // Retain the credential ONLY for real user sessions holding a real
-        // JWT. Re-auth lands here too (viewfinder re-auths the same socket
-        // after a token refresh), and since `handleAuth` rewrites the whole
-        // map entry the stored token is replaced rather than left to expire —
-        // which matters, because access tokens live 15 minutes.
         const forwardableJwt = this.isForwardableAccessToken(jwt)
           ? jwt
           : undefined;
@@ -632,7 +575,6 @@ export class PortalGateway extends BaseGateway {
         const socketToken = this.generateSocketToken();
         const guestId = "guest-user";
 
-        // Guests see public collections only
         try {
           const publicCollections =
             await this.archivistClient.getPublicCollectionUids();
@@ -691,7 +633,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation = SelectEntityRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -722,7 +663,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation = SelectFactRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -775,7 +715,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation =
           LoadSpecializationHierarchyRequestSchema.safeParse(payload);
         if (!validation.success) {
@@ -812,7 +751,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation = LoadEntityRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -824,7 +762,6 @@ export class PortalGateway extends BaseGateway {
         const visibleCollections = this.requireVisibleCollections(clientData);
         const uid = payload.uid;
 
-        // Call Aperture service to load entity
         const result = await this.apertureClient.loadEntity(
           Number(clientData.userId),
           uid,
@@ -853,7 +790,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation = ClearEntitiesRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -863,7 +799,6 @@ export class PortalGateway extends BaseGateway {
 
         const clientData = this.requireAuth(client);
 
-        // Call Aperture service to clear environment entities
         const result = await this.apertureClient.clearEnvironmentEntities(
           clientData.userId,
           clientData.environmentId,
@@ -944,7 +879,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation = LoadSubtypesConeRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -956,7 +890,6 @@ export class PortalGateway extends BaseGateway {
         const visibleCollections = this.requireVisibleCollections(clientData);
         const uid = payload.uid;
 
-        // Call Aperture service to load subtypes cone
         const result = await this.apertureClient.loadSubtypesCone(
           Number(clientData.userId),
           uid,
@@ -985,7 +918,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation = UnloadEntityRequestSchema.safeParse(payload);
 
         if (!validation.success) {
@@ -997,7 +929,6 @@ export class PortalGateway extends BaseGateway {
         const clientData = this.requireAuth(client);
         const uid = payload.uid;
 
-        // Call Aperture service to unload entity
         const result = await this.apertureClient.unloadEntity(
           Number(clientData.userId),
           uid,
@@ -1025,7 +956,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation = UnloadSubtypesConeRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -1037,12 +967,9 @@ export class PortalGateway extends BaseGateway {
         const visibleCollections = this.requireVisibleCollections(clientData);
         const uid = payload.uid;
 
-        // Call Aperture service to unload subtypes cone
         const result = await this.apertureClient.unloadSubtypesCone(
           Number(clientData.userId),
           uid,
-          // Environment ids are UUID strings: Number() made them NaN, and
-          // Aperture fell back to the user's default environment (#32).
           clientData.environmentId,
           visibleCollections,
           USER_ORIGIN,
@@ -1068,10 +995,8 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Authenticate before looking at the payload
         const deleteScope = this.requireDeleteScope(client);
 
-        // Validate payload
         const validation = DeleteEntityRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -1081,7 +1006,6 @@ export class PortalGateway extends BaseGateway {
 
         const uid = payload.uid;
 
-        // Archivist enforces the scope against every fact the delete removes
         const result = await this.forwardDenial(() =>
           this.archivistClient.deleteEntity(uid, deleteScope),
         );
@@ -1106,10 +1030,8 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Authenticate before looking at the payload
         const deleteScope = this.requireDeleteScope(client);
 
-        // Validate payload
         const validation = DeleteFactRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -1119,7 +1041,6 @@ export class PortalGateway extends BaseGateway {
 
         const factUid = payload.uid;
 
-        // Archivist enforces the scope against the fact's stored collection
         const result = await this.forwardDenial(() =>
           this.archivistClient.deleteFact(factUid, deleteScope),
         );
@@ -1144,7 +1065,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation = LoadEntitiesRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -1160,7 +1080,6 @@ export class PortalGateway extends BaseGateway {
           throw WebSocketErrors.badRequest("uids must be a non-empty array");
         }
 
-        // Call Aperture service to load multiple entities
         const result = await this.apertureClient.loadMultipleEntities(
           Number(clientData.userId),
           uids,
@@ -1189,7 +1108,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation = UnloadEntitiesRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -1204,7 +1122,6 @@ export class PortalGateway extends BaseGateway {
           throw WebSocketErrors.badRequest("uids must be a non-empty array");
         }
 
-        // Call Aperture service to unload multiple entities
         const result = await this.apertureClient.unloadMultipleEntities(
           Number(clientData.userId),
           uids,
@@ -1231,7 +1148,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation =
           GetSpecializationHierarchyRequestSchema.safeParse(payload);
         if (!validation.success) {
@@ -1243,7 +1159,6 @@ export class PortalGateway extends BaseGateway {
         const clientData = this.requireAuth(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
 
-        // Call Aperture service to get specialization hierarchy
         const result = await this.apertureClient.loadSpecializationHierarchy(
           payload.uid.toString(),
           clientData.userId,
@@ -1309,7 +1224,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation = ExecuteQueryRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -1320,13 +1234,11 @@ export class PortalGateway extends BaseGateway {
         const clientData = this.requireAuth(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
 
-        // Inject visible collections for tenant isolation
         const filterOptions = {
           ...payload.filterOptions,
           collections: visibleCollections,
         };
 
-        // Forward to Archivist for query execution
         const result = await this.archivistClient.executeQuery(
           payload.query,
           visibleCollections,
@@ -1351,14 +1263,13 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation = ValidateQueryRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
             `Invalid payload format: ${validation.error.issues.map((i) => i.message).join(", ")}`,
           );
         }
-        const clientData = this.requireAuth(client); // Forward to Archivist for query validation (no execution)
+        const clientData = this.requireAuth(client);
         const visibleCollections = uidsOf(clientData.visibleCollections);
         const result = await this.archivistClient.validateQuery(
           payload.query,
@@ -1389,14 +1300,13 @@ export class PortalGateway extends BaseGateway {
 
         const visibleCollections = this.requireVisibleCollections(clientData);
 
-        // Forward to Archivist for search execution with tenant isolation
         const result = await this.archivistClient.searchText(
           payload.searchTerm,
-          visibleCollections, // tenant isolation
-          undefined, // collectionUID - single-collection filter
-          payload.pageSize, // limit
-          payload.page || 1, // page (not offset!)
-          validation.data.filter, // a kind or individuals picker (#1104)
+          visibleCollections,
+          undefined,
+          payload.pageSize,
+          payload.page || 1,
+          validation.data.filter,
         );
 
         return result;
@@ -1406,7 +1316,10 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  /** search:hybrid for the caller, in the session's collections (#959). */
+  /**
+   * Answers the entities whose name or meaning matches a query, among those the
+   * session sees. Refuses to narrow to a collection the session doesn't see.
+   */
   @SubscribeMessage(PortalUserActions.HYBRID_SEARCH)
   async handleHybridSearch(
     @ConnectedSocket() client: Socket,
@@ -1446,9 +1359,8 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * search:resolve for the caller, in the session's collections (#1309).
-   * Every field of the input is passed on: a field missing here is silently
-   * dropped on WS while REST keeps it.
+   * Answers which existing entity each mention means, among those the session
+   * sees.
    */
   @SubscribeMessage(PortalUserActions.RESOLVE)
   async handleResolve(
@@ -1479,9 +1391,8 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * search:suggest-supertype for the caller, in the session's collections
-   * (#1427). Every field of the input is passed on: a field missing here is
-   * silently dropped on WS while REST keeps it.
+   * Answers which existing kinds each new concept is a kind of, among those the
+   * session sees.
    */
   @SubscribeMessage(PortalUserActions.SUGGEST_SUPERTYPE)
   async handleSuggestSupertype(
@@ -1547,7 +1458,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Validate payload
         const validation = GetCollectionsRequestSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -1558,15 +1468,11 @@ export class PortalGateway extends BaseGateway {
         const clientData = this.requireAuth(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
 
-        // Forward to Archivist for collections retrieval, scoped to visible collections
         const result = await this.archivistClient.getEntityCollections(
           validation.data.includeCounts,
           visibleCollections,
         );
 
-        // Marked from the session (#1288): which are the caller's own and
-        // which is their default, so the Collections page can offer what
-        // Archivist would allow
         return markCollections(result, clientData);
       },
       message,
@@ -1583,7 +1489,6 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         const clientData = this.requireAuth(client);
 
-        // Generate AI response through NOUS
         const result = await this.nousClient.generateResponse(payload.prompt, {
           ...payload.context,
           userId: clientData.userId,
@@ -1600,6 +1505,10 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
+  /**
+   * Clears nothing yet: answers that the chat history is cleared, while NOUS
+   * still has it.
+   */
   @SubscribeMessage("clearChatHistory")
   async handleClearChatHistory(
     @ConnectedSocket() client: Socket,
@@ -1608,7 +1517,6 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async () => {
         this.requireAuth(client);
-        // TODO: Implement chat history clearing when NOUS supports it
         return { message: "Chat history cleared" };
       },
       message,
@@ -1616,7 +1524,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // Prism setup handlers
   @SubscribeMessage("prism/startSetup")
   async handlePrismStartSetup(
     @ConnectedSocket() client: Socket,
@@ -1676,7 +1583,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // Contract-based Prism handlers
   @SubscribeMessage(PrismActions.GET_SETUP_STATUS)
   async handleGetSetupStatus(
     @ConnectedSocket() client: Socket,
@@ -1743,7 +1649,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async () => {
-        // A rebuild is for bootstrap and overwrites writes made during it.
         this.requireAdmin(client);
         const result = await this.prismClient.rebuildCache();
         return result;
@@ -1753,15 +1658,9 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // =====================================================
-  // DASHBOARD STATS (#1043)
-  // =====================================================
-
   /**
-   * The dashboard's counters, checks and last sweeps. Any signed-in user may
-   * ask: Archivist limits what names a collection, a thing or a user to the
-   * caller description built here from the session (any scope in the
-   * payload is ignored).
+   * Answers the dashboard's counters, checks and last sweeps to any signed-in
+   * user but a guest, naming only what the session sees.
    */
   @SubscribeMessage(StatsActions.GET)
   async handleStatsGet(
@@ -1784,7 +1683,9 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  /** Runs a sweep: admins only, as Archivist checks again. */
+  /**
+   * Runs one of the dashboard's sweeps and answers what it found. Admins only.
+   */
   @SubscribeMessage(StatsActions.RUN_SWEEP)
   async handleStatsRunSweep(
     @ConnectedSocket() client: Socket,
@@ -1808,14 +1709,9 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // =====================================================
-  // THINGS CUT OFF FROM "ANYTHING" (#1397)
-  // =====================================================
-
   /**
-   * Lists the breaks of things cut off from "anything". Any signed-in user
-   * (guests refused); Archivist names only what the session's collections
-   * show, from the caller description built here.
+   * Lists what cuts entities off from "anything", to any signed-in user but a
+   * guest, naming only what the session sees.
    */
   @SubscribeMessage(ReconcileActions.LIST_CUT_OFF)
   async handleReconcileList(
@@ -1847,9 +1743,10 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * The caller and author of an attach: the session's caller description,
-   * and its username as the new fact's author (no username = refused, as
-   * for any fact create, #1102). The payload's own claims are dropped.
+   * Answers a request to attach a cut-off entity as the session's own, with its
+   * username as the new fact's author.
+   * @throws forbidden for a guest, unauthorized for a session with no username,
+   * and a bad request when a field is missing or wrong
    */
   private describeAttach(client: Socket, payload: unknown) {
     const callerScope = this.requireDeleteScope(
@@ -1888,7 +1785,10 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  /** Writes `break > 1146 > target`; a refusal is data, a denial forbidden. */
+  /**
+   * Puts a cut-off entity under a kind. A refusal is part of the answer; a
+   * denial is thrown as forbidden.
+   */
   @SubscribeMessage(ReconcileActions.ATTACH)
   async handleReconcileAttach(
     @ConnectedSocket() client: Socket,
@@ -1906,14 +1806,9 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // =====================================================
-  // CHANGING THE LIBRARY ON PURPOSE (#1340)
-  // =====================================================
-
   /**
-   * The caller description for a library edit: admins only (guests never
-   * are), as Archivist checks again. Methods can't change the library, so
-   * these are the deliberate way.
+   * Answers the caller description of an admin, to change the library.
+   * @throws forbidden for anyone else who is signed in
    */
   private requireLibraryEditor(client: Socket): DeleteScope {
     const scope = this.requireDeleteScope(client, "edit the library");
@@ -1923,7 +1818,10 @@ export class PortalGateway extends BaseGateway {
     return scope;
   }
 
-  /** What a library edit would change, and why it would be refused. */
+  /**
+   * Answers what a library edit would change, and why it would be refused.
+   * Writes nothing. Admins only.
+   */
   @SubscribeMessage(LibraryEditActions.PREVIEW_EDIT)
   async handleLibraryEditPreview(
     @ConnectedSocket() client: Socket,
@@ -1932,7 +1830,6 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const callerScope = this.requireLibraryEditor(client);
-        // The admin who asked (#1454): the author of what the edit writes
         const caller = this.methodCaller(client);
         const parsed = LibraryEditPreviewClientPayloadSchema.safeParse(payload);
         if (!parsed.success) {
@@ -1953,7 +1850,10 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  /** Makes a previewed library edit; a refusal is data, a denial forbidden. */
+  /**
+   * Makes a library edit that was previewed. A refusal is part of the answer; a
+   * denial is thrown as forbidden. Admins only.
+   */
   @SubscribeMessage(LibraryEditActions.COMMIT_EDIT)
   async handleLibraryEditCommit(
     @ConnectedSocket() client: Socket,
@@ -1997,10 +1897,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // =====================================================
-  // FACT OPERATIONS (for modelling interface)
-  // =====================================================
-
   @SubscribeMessage(FactActions.CREATE)
   async handleFactCreate(
     @ConnectedSocket() client: Socket,
@@ -2010,7 +1906,6 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         const callerScope = this.describeCreate(client, [payload]);
 
-        // Forward to Archivist for unvalidated fact creation
         return this.forwardDenial(() =>
           this.archivistClient.createFact({ ...payload, callerScope }),
         );
@@ -2029,7 +1924,6 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         const callerScope = this.describeCreate(client, [payload]);
 
-        // Forward to Archivist for validated fact creation
         return this.forwardDenial(() =>
           this.archivistClient.submitFact({ ...payload, callerScope }),
         );
@@ -2054,7 +1948,6 @@ export class PortalGateway extends BaseGateway {
 
         const callerScope = this.describeCreate(client, facts);
 
-        // Forward to Archivist for validated batch fact creation
         return this.forwardDenial(() =>
           this.archivistClient.submitFactBatch({ facts, callerScope }),
         );
@@ -2094,8 +1987,6 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         const clientData = this.requireAuth(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
-        // Archivist marks what this caller may write to; Portal marks their
-        // default, from the session (#1102).
         const result = await this.archivistClient.getEntityCollections(
           true,
           visibleCollections,
@@ -2120,8 +2011,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // A collection the caller owns (#1288); only name and description
-        // are taken from the payload
         const caller = this.collectionCaller(client);
         return this.forwardDenial(() =>
           this.collectionsService.create(caller, {
@@ -2142,8 +2031,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Authenticate before looking at the payload; Archivist decides who
-        // may rename what (#1072)
         const callerScope = this.requireDeleteScope(
           client,
           "update collections",
@@ -2162,7 +2049,6 @@ export class PortalGateway extends BaseGateway {
           );
         }
 
-        // Only the fields Archivist reads; never a client-supplied scope
         const { uid, name, description } = payload;
         return this.forwardDenial(() =>
           this.archivistClient.updateCollection(
@@ -2183,9 +2069,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Authenticate before looking at the payload. The caller description
-        // comes from the session, never the client; Archivist decides who may
-        // rename (#1074).
         const callerScope = this.requireDeleteScope(client, "rename entities");
         const clientData = this.requireAuth(client);
 
@@ -2211,9 +2094,6 @@ export class PortalGateway extends BaseGateway {
           ),
         );
 
-        // Only a successful rename reaches here. Fan out to every tab in the environment so non-initiating clients
-        // invalidate cached names and re-render live. The client extracts the
-        // event payload as `message.data`, so wrap it accordingly.
         if (clientData.environmentId) {
           this.broadcastToEnvironment(
             clientData.environmentId,
@@ -2236,16 +2116,12 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Authenticate before looking at the payload
         const caller = this.collectionCaller(client);
 
         if (!isUid(payload?.uid)) {
           throw WebSocketErrors.validation(uidRefusalMessage("Collection UID"));
         }
 
-        // Archivist decides who may delete which collection (#1061, owners
-        // since #1288); only the uid and the confirmation come from the
-        // payload
         return this.forwardDenial(() =>
           this.collectionsService.drop(caller, payload.uid),
         );
@@ -2254,7 +2130,7 @@ export class PortalGateway extends BaseGateway {
       client,
     );
   }
-  /** What dropping a collection would leave dangling (#1288). */
+  /** Answers what dropping a collection would leave pointing at nothing. */
   @SubscribeMessage(EntityActions.COLLECTION_REFERENCES)
   async handleEntityCollectionReferences(
     @ConnectedSocket() client: Socket,
@@ -2275,7 +2151,7 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  /** Delete a collection's facts and keep the collection (#1288). */
+  /** Deletes a collection's facts and keeps the collection. */
   @SubscribeMessage(EntityActions.COLLECTION_EMPTY)
   async handleEntityCollectionEmpty(
     @ConnectedSocket() client: Socket,
@@ -2287,7 +2163,6 @@ export class PortalGateway extends BaseGateway {
         if (!isUid(payload?.uid)) {
           throw WebSocketErrors.validation(uidRefusalMessage("Collection UID"));
         }
-        // Only the uid and the confirmation come from the payload (#1314)
         return this.forwardDenial(() =>
           this.collectionsService.empty(caller, payload.uid),
         );
@@ -2306,17 +2181,12 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         const clientData = this.requireAuth(client);
 
-        // Definition generation reads the supertype's hierarchy. Since #988
-        // that read goes through Portal rather than straight at Archivist, so
-        // it needs the caller's own credential — without one the read is
-        // unscoped and comes back empty rather than failing.
         if (!clientData.jwt) {
           throw WebSocketErrors.forbidden(
             "Definition generation requires an authenticated user session",
           );
         }
 
-        // Forward to NOUS for definition generation
         const result = await this.nousClient.conjureDefinition(
           payload.supertypeUID,
           payload.newKindName,
@@ -2412,8 +2282,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Portal describes the caller from the session and Archivist decides
-        // on the fact's stored collection (#1051); guests are refused here.
         const callerScope = this.requireDeleteScope(client, "write facts");
         const clientData = this.requireAuth(client);
         if (!payload || typeof payload !== "object") {
@@ -2422,7 +2290,6 @@ export class PortalGateway extends BaseGateway {
         try {
           describeFactUpdate(payload);
         } catch (error) {
-          // a UID column that isn't text (#32)
           if (error instanceof FactCreateRefusal) {
             throw WebSocketErrors.badRequest(error.message);
           }
@@ -2433,10 +2300,6 @@ export class PortalGateway extends BaseGateway {
           this.archivistClient.updateFact(payload, callerScope),
         );
 
-        // Fan out the updated fact row to every tab in the environment so the
-        // 3D graph + any open FactPanel re-render live (e.g. a #832 edge
-        // re-expression that swaps lh/rh). The client extracts the event
-        // payload as `message.data`, so wrap it accordingly.
         if (result?.updatedFact && clientData.environmentId) {
           this.broadcastToEnvironment(
             clientData.environmentId,
@@ -2459,8 +2322,6 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // Relation-kind surface forms are ontological (not collection-scoped
-        // data), so this read only needs authentication (#832).
         this.requireAuth(client);
 
         if (!isUid(payload.uid)) {
@@ -2494,10 +2355,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // =====================================================
-  // EXPORT OPERATIONS (forward to Prism)
-  // =====================================================
-
   @SubscribeMessage(PortalUserActions.START_BULK_EXPORT)
   async handleStartBulkExport(
     @ConnectedSocket() client: Socket,
@@ -2507,7 +2364,6 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         const request = this.describeScopedExport(client, payload);
         try {
-          // Forward to Prism for bulk export
           const result = await this.prismClient.startBulkExport(request);
           return result;
         } catch (error) {
@@ -2532,7 +2388,6 @@ export class PortalGateway extends BaseGateway {
           payload,
         );
         try {
-          // Forward to Prism, which reads them from the caller's collections
           const result = await this.prismClient.getExportCreators({
             ...request,
             visibleCollections,
@@ -2563,7 +2418,6 @@ export class PortalGateway extends BaseGateway {
           payload,
         );
         try {
-          // Forward to Prism, which reads them from the caller's collections
           const result = await this.prismClient.getExportFactTypes({
             ...request,
             visibleCollections,
@@ -2591,7 +2445,6 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         const request = this.describeScopedExport(client, payload);
         try {
-          // Forward to Prism for export preview (matches other export operations)
           const result = await this.prismClient.getExportPreview(request);
           return result;
         } catch (error) {
@@ -2611,10 +2464,8 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        // A syntax check: it reads no facts, so it needs no collections.
         const clientData = this.requireAuth(client);
         try {
-          // Forward to Prism for GEL query validation
           const result = await this.prismClient.validateGelQuery({
             ...payload,
             userId: clientData.userId,
@@ -2630,11 +2481,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // =====================================================
-  // NAME OPERATIONS (forward to Clarity)
-  // =====================================================
-
-  // Single name retrieval
   @SubscribeMessage(ClarityActions.NAME_GET)
   async getName(
     @ConnectedSocket() client: Socket,
@@ -2644,7 +2490,6 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         this.logger.debug("Portal routing NAME_GET to Clarity service");
 
-        // Validate payload
         const uid = payload?.uid;
         if (!isUid(uid)) {
           throw new Error(uidRefusalMessage("uid"));
@@ -2652,7 +2497,6 @@ export class PortalGateway extends BaseGateway {
 
         const clientData = this.requireAuth(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
-        // Forward to Clarity service
         const clarityResponse = await this.clarityClient.getName(
           uid,
           visibleCollections,
@@ -2665,7 +2509,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // Batch name retrieval
   @SubscribeMessage(ClarityActions.NAME_GET_BATCH)
   async getNameBatch(
     @ConnectedSocket() client: Socket,
@@ -2675,13 +2518,11 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         this.logger.debug("Portal routing NAME_GET_BATCH to Clarity service");
 
-        // Validate payload
         const uids = payload?.uids;
         if (!Array.isArray(uids) || uids.length === 0) {
           throw new Error("Valid UIDs array is required");
         }
 
-        // UIDs are text (#32)
         if (!uids.every(isUid)) {
           throw new Error(uidRefusalMessage("Every uid"));
         }
@@ -2692,7 +2533,6 @@ export class PortalGateway extends BaseGateway {
 
         const clientData = this.requireAuth(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
-        // Forward to Clarity service
         const clarityResponse = await this.clarityClient.getNamesBatch(
           uids,
           visibleCollections,
@@ -2705,11 +2545,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // =====================================================
-  // DEFINITION OPERATIONS (forward to Clarity)
-  // =====================================================
-
-  // Single definition retrieval
   @SubscribeMessage(ClarityActions.DEFINITION_GET)
   async getDefinition(
     @ConnectedSocket() client: Socket,
@@ -2719,7 +2554,6 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         this.logger.debug("Portal routing DEFINITION_GET to Clarity service");
 
-        // Validate payload
         const uid = payload?.uid;
         if (!isUid(uid)) {
           throw new Error(uidRefusalMessage("uid"));
@@ -2727,7 +2561,6 @@ export class PortalGateway extends BaseGateway {
 
         const clientData = this.requireAuth(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
-        // Forward to Clarity service
         const clarityResponse = await this.clarityClient.getDefinition(
           uid,
           visibleCollections,
@@ -2740,7 +2573,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // Batch definition retrieval
   @SubscribeMessage(ClarityActions.DEFINITION_GET_BATCH)
   async getDefinitionBatch(
     @ConnectedSocket() client: Socket,
@@ -2752,13 +2584,11 @@ export class PortalGateway extends BaseGateway {
           "Portal routing DEFINITION_GET_BATCH to Clarity service",
         );
 
-        // Validate payload
         const uids = payload?.uids;
         if (!Array.isArray(uids) || uids.length === 0) {
           throw new Error("Valid UIDs array is required");
         }
 
-        // UIDs are text (#32)
         if (!uids.every(isUid)) {
           throw new Error(uidRefusalMessage("Every uid"));
         }
@@ -2769,7 +2599,6 @@ export class PortalGateway extends BaseGateway {
 
         const clientData = this.requireAuth(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
-        // Forward to Clarity service
         const clarityResponse = await this.clarityClient.getDefinitionsBatch(
           uids,
           visibleCollections,
@@ -2782,11 +2611,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // =====================================================
-  // MODELLING OPERATIONS (forward to Clarity2) - Phase 1
-  // =====================================================
-
-  // Preview model for real-time fact generation
   @SubscribeMessage(ClarityActions.PREVIEW_MODEL)
   async previewModel(
     @ConnectedSocket() client: Socket,
@@ -2796,20 +2620,15 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         this.logger.debug("Portal routing PREVIEW_MODEL to Clarity service");
 
-        // Validate payload
         const model = payload?.model;
         if (!model) {
           throw new Error("Model data is required");
         }
 
-        // The writers name referenced entities from the caller's collections,
-        // resolved from the session; anything the payload claims is ignored
-        // (#1103)
         const clientData = this.requireAuth(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
         this.logger.debug(`Portal routing preview model request`);
 
-        // Forward to Clarity service
         const clarityResponse = await this.clarityClient.previewModel(
           model,
           visibleCollections,
@@ -2824,8 +2643,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // Preview, check and write one payload on Clarity2 (#1261); the same
-  // caller description as POST /model/submit.
   @SubscribeMessage(ClarityActions.SUBMIT_MODEL)
   async submitModel(
     @ConnectedSocket() client: Socket,
@@ -2861,7 +2678,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // Persist pre-generated facts directly without regeneration
   @SubscribeMessage(ClarityActions.PERSIST_FACTS)
   async persistFacts(
     @ConnectedSocket() client: Socket,
@@ -2871,7 +2687,6 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         this.logger.debug("Portal routing PERSIST_FACTS to Clarity service");
 
-        // Validate payload
         const facts = payload?.facts;
         if (!facts || !Array.isArray(facts)) {
           throw new Error("Facts array is required");
@@ -2883,7 +2698,6 @@ export class PortalGateway extends BaseGateway {
           `Portal routing persist facts request for ${facts.length} facts`,
         );
 
-        // Forward to Clarity service, which hands the scope to Archivist
         const clarityResponse = await this.forwardDenial(() =>
           this.clarityClient.persistFacts(facts, callerScope, payload?.options),
         );
@@ -2897,10 +2711,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // =====================================================
-  // CLASSIFICATION OPERATIONS (forward to Clarity)
-  // =====================================================
-
   @SubscribeMessage(ClarityActions.GET_CLASSIFIED_MODELS)
   async getClassifiedModels(
     @ConnectedSocket() client: Socket,
@@ -2912,7 +2722,6 @@ export class PortalGateway extends BaseGateway {
           "Portal routing GET_CLASSIFIED_MODELS to Clarity service",
         );
 
-        // Validate payload
         const uid = payload?.uid;
         if (!isUid(uid)) {
           throw new Error(uidRefusalMessage("uid"));
@@ -2924,7 +2733,6 @@ export class PortalGateway extends BaseGateway {
           `Portal routing classified models request for kind UID: ${uid}`,
         );
 
-        // Forward to Clarity service
         const clarityResponse = await this.clarityClient.getClassifiedModels(
           uid,
           visibleCollections,
@@ -2941,7 +2749,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // Get location-in-time model for temporal entities
   @SubscribeMessage(ClarityActions.LOCATION_IN_TIME_GET)
   async getLocationInTimeModel(
     @ConnectedSocket() client: Socket,
@@ -2953,7 +2760,6 @@ export class PortalGateway extends BaseGateway {
           "Portal routing LOCATION_IN_TIME_GET to Clarity service",
         );
 
-        // Validate payload
         const uid = payload?.uid;
         if (!isUid(uid)) {
           throw new Error(uidRefusalMessage("uid"));
@@ -2965,7 +2771,6 @@ export class PortalGateway extends BaseGateway {
           `Portal routing location-in-time model request for individual UID: ${uid}`,
         );
 
-        // Forward to Clarity service
         const clarityResponse = await this.clarityClient.getLocationInTimeModel(
           uid,
           visibleCollections,
@@ -3017,14 +2822,10 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // =====================================================
-  // MODELLING SESSIONS (#1157)
-  // =====================================================
-
   /**
-   * Who is asking and what they may read (#990, #1159), from the session and
-   * never from the payload. Guests can't model, and a session without
-   * collections can't start or go on (#991): it could read nothing.
+   * Answers who is modelling, and which collections they may read.
+   * @throws unauthorized when nobody is signed in; forbidden for a guest or a
+   * session with no collections
    */
   private sessionCaller(client: Socket): SessionCaller {
     const clientData = this.requireAuth(client);
@@ -3040,9 +2841,8 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * The session's new state, to every socket of its owner (#1161): another
-   * tab, or later an agent's changes, show up without asking. Never to anyone
-   * else.
+   * Sends a modelling session's new state to every open socket of its owner,
+   * and to nobody else.
    */
   private pushSessionState(userId: string, sessionId: string, viewModel: any) {
     for (const [socketId, connected] of this.connectedClients) {
@@ -3155,9 +2955,6 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const caller = this.sessionCaller(client);
-        // The facts are Clarity2's, so describe a stand-in for the collection
-        // and author they will be written with (#1102): an absent collection
-        // is the caller's default, and Archivist decides where they may write.
         const target: Record<string, any> = {
           collection_uid: payload?.collectionUid,
         };
@@ -3172,7 +2969,6 @@ export class PortalGateway extends BaseGateway {
             ...caller,
           }),
         );
-        // The session is gone: tell the owner's other tabs.
         this.pushSessionState(caller.actor.userId, payload?.sessionId, null);
         return result;
       },
@@ -3202,11 +2998,8 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Ask the agent for proposals for the session's current step (#1170).
-   * Portal reads the session as its owner (Clarity2 refuses anyone else) and
-   * hands NOUS the view model with the owner's credential, so NOUS reads the
-   * graph as them. It proposes only: nothing is set and nothing is written.
-   * The proposals come back as SESSION_SUGGESTIONS to this socket alone.
+   * Asks the agent for proposals for the current step of the caller's modelling
+   * session. They come back to this socket alone; nothing is set or written.
    */
   @SubscribeMessage(ClarityActions.SESSION_SUGGEST)
   async sessionSuggest(
@@ -3242,10 +3035,6 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
-  // =====================================================
-  // METHOD RUNTIME
-  // =====================================================
-
   @SubscribeMessage(MethodActions.INVOKE)
   async handleMethodInvoke(
     @ConnectedSocket() client: Socket,
@@ -3259,14 +3048,11 @@ export class PortalGateway extends BaseGateway {
             "Guest sessions cannot invoke methods",
           );
         }
-        // Who runs it (#1454): the author of the facts it writes
         const caller = this.methodCaller(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
         this.logger.debug(
           `Portal routing METHOD_INVOKE to Archivist: ${payload.methodName}`,
         );
-        // Archivist writes the method's facts with this caller's scope and
-        // refuses a collection they may not write to (#1102).
         return this.forwardDenial(() =>
           this.archivistClient.invokeMethod(
             payload.entityUid,
@@ -3287,10 +3073,9 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * method:dry-run-script (#1264): dry-run a list of method calls as one
-   * run, with this caller's scope. A step that fails is part of the answer
-   * (`ok: false`, `failedStep`); a malformed script, a guest or a denial is
-   * an error.
+   * Answers what a list of method calls, run as one, would write and delete.
+   * Writes nothing. A step that fails is part of the answer; a malformed
+   * script, a guest or a denial is an error.
    */
   @SubscribeMessage(MethodActions.DRY_RUN_SCRIPT)
   async handleMethodDryRunScript(
@@ -3334,10 +3119,9 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * method:commit-script (#1276): commit a dry-run script with the key its
-   * dry run answered, with this caller's scope. The answer's `outcome` is
-   * committed, refused or uncertain; a malformed script, a guest or a denial
-   * is an error.
+   * Commits a script of method calls that was dry-run, given the key its dry
+   * run answered. The answer says whether it was committed, was refused, or may
+   * have been written; a malformed script, a guest or a denial is an error.
    */
   @SubscribeMessage(MethodActions.COMMIT_SCRIPT)
   async handleMethodCommitScript(
@@ -3426,10 +3210,8 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Method authoring (#1326 admins only, #1327 checked): a preview runs every
-   * check and writes nothing; a write carries the preview's key and answers
-   * `outcome` written, refused or uncertain. Guests and non-admins are
-   * refused here (forbidden); Archivist checks the caller description again.
+   * Answers a method authoring request, read by its schema.
+   * @throws a validation error naming each field that is wrong
    */
   private authorPayload<T>(
     schema: {

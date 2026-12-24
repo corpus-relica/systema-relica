@@ -28,21 +28,18 @@ import { flattenToAtoms } from "../../query/gel-parser-result-handler";
 import { isVariableRef } from "../../query/gel-ir";
 import { splitDefinition } from "../../fact/definition-split";
 
-/** Well-known scalar kind UIDs for value formatting. */
 const SCALAR_KIND_RATIONAL_2DEC = "928234";
 const SCALAR_KIND_INTEGER = "920005";
 
-/**
- * Resolved reference: a uid + name pair. `uid` is null for text: a `str()`
- * binding or a binding function that answers a name alone (#699, #1269),
- * which names no entity.
- */
 interface ResolvedRef {
   uid: Uid | null;
   name: string;
 }
 
-/** The UID of a ref that must name a thing; a text ref names none. */
+/**
+ * Answers the UID a name in a method body stands for.
+ * @throws if it stands for text, not an entity
+ */
 const entityUidOf = (refName: string, ref: ResolvedRef): Uid => {
   if (ref.uid === null) {
     throw new Error(
@@ -52,16 +49,13 @@ const entityUidOf = (refName: string, ref: ResolvedRef): Uid => {
   return ref.uid;
 };
 
-/** What a value that should have been a UID is, for an error message. */
+/** Answers how an error message shows a value that should have been a UID. */
 const describe = (value: unknown): string =>
   `${typeof value}: ${typeof value === "string" ? JSON.stringify(value) : value}`;
 
 /**
- * Whether a query names, on a positive line, a binding function's "nothing"
- * (#1315): it finds nothing, as a fact about nothing can't exist (#1395), so
- * a body can read around a thing that may be missing (unplace with no
- * coordinate system answers `removed: []`). A negated line naming one is left
- * to fail as an unresolved ref.
+ * Answers whether a query must come back empty: one of its positive lines names
+ * a value that stands for no entity.
  */
 const namesNothing = (
   binding: Extract<DSLBinding, { type: "query" | "gelQuery" }>,
@@ -77,7 +71,6 @@ const namesNothing = (
   return tokens.some((token) => nothing.has(token.trim().replace(/^=/, "")));
 };
 
-/** The value a findOrNew binding names: its classification and its name (#1395). */
 interface FindOrNewValue {
   key: string;
   classifyRelUid: Uid;
@@ -85,11 +78,8 @@ interface FindOrNewValue {
 }
 
 /**
- * Whether a fact step classifies a findOrNew value again (#1395). Two bindings
- * that name one new value share it, and each body checks `if: $class
- * not_exists` before writing the value's classification, so the second would
- * write the same fact, which Submit refuses as given twice. The first write
- * counts; later ones are skipped.
+ * Answers whether a fact would repeat a classification this run already gave
+ * the same new entity. The first time, records it in `classified`.
  */
 const classifiesAgain = (
   value: FindOrNewValue | undefined,
@@ -105,27 +95,6 @@ const classifiesAgain = (
   return false;
 };
 
-/**
- * Generic interpreter for method DSL definitions.
- *
- * Execution flow:
- *   1. Parse DSL → bindings + steps (unified, definition-ordered)
- *   2. Resolve bindings: lookup missing names via getNames(), assign temp UIDs
- *   3. Walk steps in definition order:
- *      - Fact steps: batch consecutive facts, submit together
- *      - Deprecate steps: flush pending batch, then delete the fact
- *      - Delete steps: flush pending batch, then delete entity and all its facts
- *      - For_each steps: flush, zip collections, iterate body per item
- *   4. Return created and deleted fact UIDs
- */
-
-/**
- * The author of a fact a method writes when nobody called it (#1454): an
- * in-process caller (a fixture, a content check, an internal write). A
- * method called by a person writes that person's username as the author
- * and their person UID as author_uid (operator decision 2026-11-24, which
- * replaced #1102's "the method wrote it").
- */
 export const METHOD_AUTHOR = "system";
 
 @Injectable()
@@ -572,17 +541,17 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Resolve which collection_uid to stamp on created facts: the caller's
-   * override, else their default. Whether they may write there is decided
-   * when the facts are written, from the caller's scope (#1102).
+   * Answers the collection a method's facts go into: the one the caller named,
+   * else their default, else none. Doesn't check that they may write there.
    */
   private resolveCollectionUid(ctx: MethodContext): Uid | null {
     return ctx.collectionUid ?? ctx.defaultCollectionId ?? null;
   }
 
   /**
-   * Answers what each `let` of a method body stands for, names included, before any
-   * of its steps runs. Names and things found come from what the caller sees.
+   * Answers what each `let` of a method body stands for, names included, before
+   * any of its steps runs. Names and entities found come from what the caller
+   * sees.
    * @throws if a value it needs is missing or isn't what it should be
    */
   private async resolveBindings(
@@ -874,9 +843,11 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Execute a single-line query binding by translating to GEL and dispatching
-   * through the GEL pipeline. Fan-out refs (prior query results with multiple
-   * UIDs) generate GEL OR blocks: `uid1 > rel > ? | uid2 > rel > ?`.
+   * Answers what a one-line query of a method body finds: each entity on its
+   * open side, with the fact it is in. A name that stands for several entities
+   * finds for all of them.
+   * @throws if a name it uses stands for no UID, or its `[lhName=]` text is
+   * empty
    */
   private async executeQueryBinding(
     binding: {
@@ -926,9 +897,6 @@ export class MethodInterpreterService {
     const lhSet = lhUids ?? [null];
     const rhSet = rhUids ?? [null];
 
-    // Exact-match modifier (#891/#899): `=` on the relation slot suppresses
-    // GEL descendant-cone expansion (GEL_SPEC §5.2b) — required whenever the
-    // query result feeds a deprecate loop.
     const relToken = binding.pattern.relExact ? `=${relUid}` : relUid;
 
     const gelStatements: string[] = [];
@@ -951,10 +919,6 @@ export class MethodInterpreterService {
 
     const { facts } = await this.queryService.execute(gelString, filterOptions);
 
-    // Post-query lh_object_name filter (#892): keep only facts whose lh name
-    // equals the resolved [lhName=$param] string. Applied on the RAW facts —
-    // the mapped items carry the variable-side name, which for a fixed-both-
-    // sides pattern (e.g. `$self > 1981 > $self`) is NOT the phrase slot.
     let filteredFacts = facts;
     if (binding.lhNameFilter) {
       const filterValue = this.resolveVar(binding.lhNameFilter, params, ctx);
@@ -973,12 +937,9 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Execute a block-form GEL query binding through the GEL pipeline.
-   *
-   * 1. Resolve DSL $refs in each line to UIDs
-   * 2. Join lines into a GEL string
-   * 3. Dispatch to QueryService.execute()
-   * 4. Map facts[] → QueryResultItem[] using the variable side of the last positive statement
+   * Answers what a query block of a method body finds: each entity on the open
+   * side of its last positive line, with the fact it is in.
+   * @throws if a line isn't one, or a name it uses stands for no UID
    */
   private async executeGelQueryBinding(
     binding: DSLGelQueryBinding,
@@ -1006,9 +967,9 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Translate a single DSL query line to GEL syntax.
-   *
-   * Handles: $refName → resolved UID, * → ?, ?N → ?N, !prefix → !prefix
+   * Answers a query line of a method body as GEL, with a UID for each name.
+   * @throws if the line isn't left > relation > right, or a name stands for no
+   * UID
    */
   private translateDSLLineToGEL(
     line: string,
@@ -1016,7 +977,6 @@ export class MethodInterpreterService {
     params: Record<string, unknown>,
     ctx: MethodContext,
   ): string {
-    // Preserve negation prefix
     let prefix = "";
     let body = line;
     if (body.startsWith("!")) {
@@ -1046,11 +1006,7 @@ export class MethodInterpreterService {
   ): string {
     if (token === "*") return "?";
     if (/^\?\d*$/.test(token)) return token;
-    // A UID as written: digits, or a `#` number
     if (isUid(token as unknown)) return token;
-    // Exact-match prefix (#891): `=UID` / `=$ref` — passed through to GEL,
-    // which matches the UID without descendant-cone expansion. Only valid on
-    // concrete positions (a wildcard/placeholder has no UID to pin).
     if (token.startsWith("=")) {
       const inner = this.translateDSLToken(
         token.slice(1).trim(),
@@ -1078,21 +1034,18 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Map GEL pipeline facts[] to QueryResultItem[].
-   *
-   * Parses the GEL string to find the last positive statement, determines
-   * which side (lh or rh) holds the variable, and extracts that side.
+   * Answers what a query found: from each fact, the entity on the side its last
+   * positive line leaves open, the right one when it leaves open both or
+   * neither.
    */
   private mapGelFactsToQueryResults(
     gelString: string,
     facts: any[],
   ): QueryResultItem[] {
-    // Parse the GEL string to inspect the IR for variable positions
     const parser = new GellishParser();
     const ir = parser.parse(gelString);
     const atoms = flattenToAtoms(ir);
 
-    // Find the last non-negated atom (the result statement)
     let resultAtom = atoms[atoms.length - 1];
     for (let i = atoms.length - 1; i >= 0; i--) {
       if (!atoms[i].negate) {
@@ -1101,11 +1054,9 @@ export class MethodInterpreterService {
       }
     }
 
-    // Determine which side has a variable
     const lhIsVar = isVariableRef(resultAtom.lh);
     const rhIsVar = isVariableRef(resultAtom.rh);
 
-    // Default to rh side (most common: $entity > rel > ?result)
     const useRh = rhIsVar || !lhIsVar;
 
     return facts.map((f: any) => ({
@@ -1116,16 +1067,8 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Evaluate a guard condition. Returns true if the guard passes.
-   *
-   * For 'exists' conditions:
-   *   - Checks scalar refs map: passes if ref exists
-   *   - Checks queryResults map: passes if ref exists and array.length > 0
-   */
-  /**
-   * Dispatch a named TS validator invoked from the DSL via `assert:`. Returns a
-   * verdict `{ valid, message? }`; the interpreter throws (aborts the method) on
-   * an invalid verdict. New validated-mutation methods register a case here.
+   * Answers a named validator's verdict on these entities.
+   * @throws if no validator has that name
    */
   private async runAssertValidator(
     name: string,
@@ -1139,6 +1082,12 @@ export class MethodInterpreterService {
     return validator(ctx, argUids);
   }
 
+  /**
+   * Answers whether a condition holds. `exists` holds for a query that found
+   * something, a name that is set and a parameter that isn't empty. `numeric`
+   * and `gte` judge parameters as they were sent; `gte` never holds when either
+   * side is no number.
+   */
   private evaluateGuard(
     step: DSLGuardStep,
     refs: Map<string, ResolvedRef>,
@@ -1150,17 +1099,14 @@ export class MethodInterpreterService {
     if (condition.kind === "exists" || condition.kind === "not_exists") {
       const invert = condition.kind === "not_exists";
 
-      // Check queryResults first (query bindings produce arrays)
       const qr = queryResults.get(condition.ref);
       if (qr !== undefined) {
         return qr.length > 0 !== invert;
       }
 
-      // Check scalar refs
       const ref = refs.get(condition.ref);
       if (ref !== undefined) return !invert;
 
-      // Check params (for guards on method params like $startTime)
       if (ctx) {
         const paramName = condition.ref.startsWith("$")
           ? condition.ref.slice(1)
@@ -1175,8 +1121,6 @@ export class MethodInterpreterService {
     if (condition.kind === "numeric" || condition.kind === "not_numeric") {
       const invert = condition.kind === "not_numeric";
 
-      // Numeric guards test the RAW param value — a resolved ref is already a
-      // UID, so coercibility only makes sense on the incoming string (#859).
       let raw: unknown;
       if (ctx) {
         const paramName = condition.ref.startsWith("$")
@@ -1191,10 +1135,6 @@ export class MethodInterpreterService {
     }
 
     if (condition.kind === "gte") {
-      // Ordering guard tests the RAW param values (same rule as numeric, #859):
-      // resolved refs are UIDs, so ordering only means anything on the incoming
-      // scalars (#1015 setDeadline: guard: $dueMs gte $fromMs). Either side
-      // uncoercible or absent → fail (skip); an unordered pair is never a pass.
       if (!ctx) return false;
       const rawOf = (r: string): unknown =>
         ctx.params[r.startsWith("$") ? r.slice(1) : r];
@@ -1210,13 +1150,9 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Resolve a $variable from params or context.
-   * Context provides: $entityUid, $kindUid
-   */
-  /**
-   * Expand a fact step's bracket metadata onto the fact (both fact-building
-   * sites use this). A string key's `$x` is a param, else a binding's name
-   * (e.g. a `str()` binding), so a method can compose the text it writes.
+   * Sets the columns that a step's `[key=$value]` pairs name on its fact: an
+   * entity's UID and name, or text. A name that isn't set, and empty text, set
+   * nothing.
    */
   private applyBracketMetadata(
     fact: Record<string, any>,
@@ -1257,19 +1193,21 @@ export class MethodInterpreterService {
     }
   }
 
+  /**
+   * Answers the value of a parameter, or of `$entityUid` or `$kindUid`;
+   * undefined for any other name.
+   */
   private resolveVar(
     varName: string,
     params: Record<string, unknown>,
     ctx: MethodContext,
   ): unknown {
-    const name = varName.slice(1); // strip $
+    const name = varName.slice(1);
 
-    // Check params first
     if (name in params) {
       return params[name];
     }
 
-    // Check context
     if (name === "entityUid") return ctx.entityUid;
     if (name === "kindUid") return ctx.kindUid;
 
@@ -1277,13 +1215,9 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Resolve a DSL fact-step / query-binding relation UID.
-   *
-   * A UID literal → passes through as written.
-   * `$paramName` → looked up in `ctx.params`; its value must be a UID (text).
-   *
-   * Throws a descriptive error if the referenced param is missing, null, or
-   * not a UID: a JSON number is refused, never converted. See DSLv2b (#688).
+   * Answers the relation that a step or a query names, by its UID or by a
+   * parameter that holds one.
+   * @throws if the parameter is missing, or isn't a UID in digits, as text
    */
   private resolveRelUid(relUid: Uid | string, ctx: MethodContext): Uid {
     if (!relUid.startsWith("$")) return relUid;
@@ -1303,8 +1237,9 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Interpolate a name expression like "$entityName-$aspectKindName".
-   * Resolves $vars from params, context, or resolved refs.
+   * Answers a name with each `$variable` in it replaced by what it stands for:
+   * a parameter, a UID, an entity's name or a text. One that stands for nothing
+   * leaves its own name.
    */
   private interpolateNameExpr(
     expr: string,
@@ -1313,22 +1248,15 @@ export class MethodInterpreterService {
     refs: Map<string, ResolvedRef>,
   ): string {
     return expr.replace(/\$(\w+)/g, (_, varName) => {
-      // Check params
       if (varName in params) {
         return String(params[varName]);
       }
 
-      // Check context
       if (varName === "entityUid") return ctx.entityUid;
       if (varName === "kindUid") return ctx.kindUid;
 
-      // Check if it matches a resolved ref's name (e.g., $entityName from $entityRef)
-      // Walk refs to find one whose nameVar matches
-      // For name expressions, the var typically comes from a ref binding's resolved name
       for (const [, ref] of refs) {
         if (ref.name && varName.endsWith("Name")) {
-          // Try to match: if there's a ref whose uidVar corresponds to this nameVar
-          // e.g., $entityName → look for ref with uidVar=$entityUid
           const uidVarName = varName.replace(/Name$/, "Uid");
           if (uidVarName in params || uidVarName === "entityUid") {
             const uid =
@@ -1340,20 +1268,18 @@ export class MethodInterpreterService {
         }
       }
 
-      // A text binding (str(), a binding function like firstWords, #1269):
-      // its value. Entity refs keep the *Name convention above.
       const textRef = refs.get(`$${varName}`);
       if (textRef && textRef.uid === null && textRef.name) return textRef.name;
 
-      return varName; // fallback: use the var name as-is
+      return varName;
     });
   }
 
   /**
-   * Format a value string according to its scalar kind.
-   * - 928234 (rational, 2 decimals): format to 2 decimal places
-   * - 920005 (integer): validate whole number, reject decimals
-   * - Other kinds: pass through unchanged
+   * Answers a number's text as its scalar kind writes it: with two decimals, as
+   * a whole number, or as given.
+   * @throws if it is no number, or isn't whole and its kind asks for a whole
+   * one
    */
   private formatScalarValue(value: string, scalarKindUid: Uid): string {
     const num = Number(value);
@@ -1379,9 +1305,8 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Resolve a step's $ref to a uid/name pair.
-   * Temp UIDs (1-99 from new() bindings) are kept as-is — the batch
-   * submission handles consistent temp UID → real UID resolution.
+   * Answers what a name in a step stands for.
+   * @throws if it stands for nothing
    */
   private resolveStepRef(
     refName: string,
@@ -1395,8 +1320,8 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Resolve the target entity UID for a call step. Falls back to params
-   * (for cases where the target is passed in as a method parameter).
+   * Answers the UID of the entity that a step calls a method on.
+   * @throws if the name stands for no UID
    */
   private resolveCallTargetUid(
     targetRef: string,
@@ -1413,12 +1338,10 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Resolve a call step's arg value. Arg values are always $refs that
-   * resolve to either a bound ref (use uid) or a param (use directly).
-   *
-   * String-valued refs from `str()` bindings (#699) carry their value in
-   * `name` and have no uid (null) — pass `name` through as the
-   * callee's param so dynamic name composition flows across invoke boundaries.
+   * Answers the value that a step passes to the method it calls: an entity's
+   * UID, a text, or a parameter as it was sent. An `optional` one that isn't
+   * set is undefined.
+   * @throws if one that isn't optional isn't set
    */
   private resolveCallArgValue(
     refName: string,
@@ -1427,8 +1350,6 @@ export class MethodInterpreterService {
     ctx: MethodContext,
     optional?: boolean,
   ): unknown {
-    // Bare UID literal (e.g. an @{N} seed token resolved to a permanent UID —
-    // #790/#821): the UID as written. A `$ref` starts with `$`, which no UID does.
     if (!refName.startsWith("$")) return refName;
 
     const refEntry = refs.get(refName);
@@ -1448,8 +1369,8 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Pull the first usable captured UID out of a ResolvedResult.
-   * Prefers `entities[0]` (hydrated); falls back to first value in `raw.returnMap`.
+   * Answers the UID that one name for a method call's result stands for: the
+   * first entity it answered, else the first value it returned.
    */
   private extractCapturedUid(
     result: import("../resolution/resolution.types").ResolvedResult,
@@ -1467,8 +1388,8 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Resolve a $variable from params, context, or refs (for scalars bound by for_each).
-   * Used by deprecate steps that may reference loop-bound scalar variables.
+   * Answers the value of a parameter, else the UID of what a name stands for;
+   * undefined when it is neither.
    */
   private resolveVarOrRef(
     varName: string,
@@ -1476,18 +1397,22 @@ export class MethodInterpreterService {
     ctx: MethodContext,
     refs: Map<string, ResolvedRef>,
   ): unknown {
-    // Try params/context first
     const fromVar = this.resolveVar(varName, params, ctx);
     if (fromVar !== undefined) return fromVar;
 
-    // Try refs (for_each binds a fact UID as a ref with uid = the fact UID)
     const ref = refs.get(varName);
     if (ref) return ref.uid;
 
     return undefined;
   }
 
-  /** Runs a `for_each` block once for each item, up to the shortest of its lists. */
+  /**
+   * Runs a `for_each` block once for each item, up to the shortest of its
+   * lists. A parameter that isn't a list counts as an empty one. A guard that
+   * fails skips the rest of that item only.
+   * @throws if a list doesn't exist, or an item of one the caller sent is no
+   * UID
+   */
   private async executeForEach(
     step: DSLForEachStep,
     collections: Map<string, (Uid | ResolvedRef)[]>,
@@ -1496,21 +1421,15 @@ export class MethodInterpreterService {
     executeStep: (step: DSLExecutableStep) => Promise<"ok" | "guard_skipped">,
     flushFactBatch: () => Promise<void>,
   ): Promise<void> {
-    // Look up all collections (query results first, then fall back to params)
     const resolvedCollections: (Uid | ResolvedRef)[][] = [];
     for (const colName of step.collections) {
       let col = collections.get(colName);
       if (!col) {
-        // Fall back to ctx.params — allows for_each over array params
         const paramName = colName.startsWith("$") ? colName.slice(1) : colName;
         const paramVal = ctx.params[paramName];
         if (paramName in ctx.params && !Array.isArray(paramVal)) {
-          // Param declared but not an array (undefined/null/scalar) — treat as empty collection
           col = [];
         } else if (Array.isArray(paramVal)) {
-          // An array param lists things: each item a UID (text) or a
-          // `{uid, name}`. Batch-resolve names for the UIDs so fact steps get
-          // proper entity names.
           const uids: Uid[] = paramVal.filter(isUid);
           const nameMap = new Map<Uid, string>();
           if (uids.length > 0 && ctx.gellishBaseService) {
@@ -1543,10 +1462,8 @@ export class MethodInterpreterService {
       resolvedCollections.push(col);
     }
 
-    // Determine iteration count (shortest collection)
     const iterCount = Math.min(...resolvedCollections.map((c) => c.length));
 
-    // Save any existing bindings that loop vars would shadow
     const savedRefs = new Map<string, ResolvedRef | undefined>();
     for (const loopVar of step.loopVars) {
       savedRefs.set(loopVar, refs.get(loopVar));
@@ -1554,25 +1471,20 @@ export class MethodInterpreterService {
 
     try {
       for (let i = 0; i < iterCount; i++) {
-        // Bind loop variables for this iteration
         for (let v = 0; v < step.loopVars.length; v++) {
           const loopVar = step.loopVars[v];
           const value = resolvedCollections[v][i];
 
           if (typeof value === "string") {
-            // A fact UID — bind as a ref with uid = value
             refs.set(loopVar, { uid: value, name: value });
           } else {
-            // ResolvedRef (e.g., entity)
             refs.set(loopVar, value);
           }
         }
 
-        // Execute body steps
         for (const bodyStep of step.body) {
           const result = await executeStep(bodyStep);
           if (result === "guard_skipped") {
-            // Guard inside for_each: skip remaining body for this item only
             this.logger.debug(
               `Guard failed inside for_each iteration ${i} — skipping to next item`,
             );
@@ -1580,11 +1492,9 @@ export class MethodInterpreterService {
           }
         }
 
-        // Flush any pending facts from this iteration
         await flushFactBatch();
       }
     } finally {
-      // Restore original bindings
       for (const [loopVar, saved] of savedRefs) {
         if (saved === undefined) {
           refs.delete(loopVar);

@@ -5,6 +5,8 @@ import {
 import {
   ADMIN_REQUIRED_MESSAGE,
   CREATE_DENIED_MESSAGE,
+  ResolveInputSchema,
+  SuggestSupertypeInputSchema,
   UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
 import { PortalGateway } from "./portal.gateway";
@@ -56,7 +58,6 @@ describe("PortalGateway", () => {
       ...overrides,
     });
   };
-  /** A session that may run methods (#1454): it has a username and person. */
   const setConnectedCaller = (
     client: any,
     overrides: Record<string, any> = {},
@@ -324,7 +325,6 @@ describe("PortalGateway", () => {
   it("stores null personUid when scope resolution has no mapping (#1019)", async () => {
     const client = createClient("socket-person-uid-null");
 
-    // Default resolveForJwt mock carries no personUid — pre-#1019 shape.
     const response = await gateway.handleAuth(
       client as any,
       createMessage({ jwt: "jwt-token" }, "auth-person-uid-null", "auth"),
@@ -369,12 +369,6 @@ describe("PortalGateway", () => {
     expect((gateway as any).socketTokens.has("old-socket-token")).toBe(false);
   });
 
-  // -------------------------------------------------------------------------
-  // On-behalf-of credential retention (#987)
-  // -------------------------------------------------------------------------
-
-  // A three-segment string, matching the shape of the enriched access token
-  // viewfinder actually presents.
   const REAL_JWT = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiI3In0.c2lnbmF0dXJl";
 
   it("retains the session JWT so it can be forwarded on-behalf-of", async () => {
@@ -417,10 +411,6 @@ describe("PortalGateway", () => {
     expect(stored.jwt).toBeUndefined();
   });
 
-  // An srt_ machine token validates to a principal with no visibleCollections,
-  // so forwarding it would make every downstream read silently return empty.
-  // WS auth still succeeds (scope is re-resolved server-side); only the
-  // forwardable credential is withheld.
   it("does not retain an srt_ machine token", async () => {
     const client = createClient("socket-jwt-srt");
 
@@ -449,9 +439,6 @@ describe("PortalGateway", () => {
     ).toBeUndefined();
   });
 
-  // Access tokens live 15 minutes and viewfinder re-auths the same socket after
-  // a refresh. If the stored token were not replaced, NOUS would be handed an
-  // expired credential with no error to explain it.
   it("overwrites the retained JWT on re-auth", async () => {
     const client = createClient("socket-jwt-reauth");
     const refreshedJwt =
@@ -547,9 +534,6 @@ describe("PortalGateway", () => {
     expect(nousClient.askChat).not.toHaveBeenCalled();
   });
 
-  // conjure-definition is the ✨ button in six Modelling forms. Since #988 it
-  // reads the supertype hierarchy through Portal rather than straight at an
-  // unauthenticated Archivist, so it needs the same credential chat does.
   it("forwards the caller credential on conjure-definition", async () => {
     const client = createClient("socket-conjure");
     setConnectedClient(client, { jwt: "header.payload.signature" });
@@ -571,8 +555,6 @@ describe("PortalGateway", () => {
     );
   });
 
-  // #1111: a value of an aspect kind the form is still defining. The aspect
-  // isn't in the DB yet, so the form sends its name and definition.
   it("forwards a supertype the form is still defining on conjure-definition", async () => {
     const client = createClient("socket-conjure-new");
     setConnectedClient(client, { jwt: "header.payload.signature" });
@@ -615,8 +597,6 @@ describe("PortalGateway", () => {
       ),
     );
 
-    // Proceeding would read in no scope and generate a definition grounded in
-    // an empty hierarchy — a confident answer built on nothing.
     expect(response.success).toBe(false);
     expect(nousClient.conjureDefinition).not.toHaveBeenCalled();
   });
@@ -673,10 +653,6 @@ describe("PortalGateway", () => {
     );
     expect(archivistClient.executeQuery).not.toHaveBeenCalled();
   });
-
-  // =====================================================
-  // #1102: Portal describes the caller of a create; Archivist decides
-  // =====================================================
 
   describe("fact creates (#1102)", () => {
     const CREATE_DENIED =
@@ -1085,7 +1061,6 @@ describe("PortalGateway", () => {
       const response = await search(client, {
         userId: 7,
         searchTerm: "car",
-        // a JSON number is no UID (#32)
         filter: { type: "constraint", uid: 730044 },
       });
 
@@ -1349,6 +1324,61 @@ describe("PortalGateway", () => {
     });
   });
 
+  it("passes on every field of a resolve and a suggest-supertype request", async () => {
+    const client = createClient("socket-every-field");
+    setConnectedClient(client);
+
+    await gateway.handleResolve(
+      client as any,
+      createMessage({
+        userId: 7,
+        mentions: [{ mention: "Trinity", want: "individual" }],
+      }),
+    );
+    await gateway.handleSuggestSupertype(
+      client as any,
+      createMessage({
+        userId: 7,
+        concepts: [{ term: "hovercraft", definition: "a vehicle" }],
+      }),
+    );
+
+    for (const [send, schema] of [
+      [archivistClient.resolve, ResolveInputSchema],
+      [archivistClient.suggestSupertype, SuggestSupertypeInputSchema],
+    ] as const) {
+      const [[input]] = (send as jest.Mock).mock.calls;
+      expect(Object.keys(input).sort()).toEqual(
+        Object.keys(schema.shape).sort(),
+      );
+    }
+  });
+
+  it("answers an unauthenticated socket before it reads the payload", async () => {
+    const client = createClient("socket-anon-malformed") as any;
+    const handlers = [
+      gateway.handleDeleteEntity,
+      gateway.handleDeleteFact,
+      gateway.handleEntityCollectionUpdate,
+      gateway.handleEntityRename,
+      gateway.handleEntityCollectionDelete,
+    ];
+
+    for (const handler of handlers) {
+      for (const malformed of [undefined, {}, { uid: 5, entity_uid: 5 }]) {
+        const response = await handler.call(
+          gateway,
+          client,
+          createMessage(malformed),
+        );
+        expect([handler.name, response.error]).toEqual([
+          handler.name,
+          "Not authenticated",
+        ]);
+      }
+    }
+  });
+
   it("blocks guest sessions from write operations", async () => {
     const client = createClient("socket-guest-write");
     setConnectedClient(client, {
@@ -1370,10 +1400,6 @@ describe("PortalGateway", () => {
     expect(response.error).toContain("Guest sessions cannot write facts");
     expect(archivistClient.createFact).not.toHaveBeenCalled();
   });
-
-  // =====================================================
-  // fact:update: Portal describes the caller, Archivist decides (#1051)
-  // =====================================================
 
   describe("fact update (#1051)", () => {
     const UPDATE_DENIED =
@@ -1479,7 +1505,6 @@ describe("PortalGateway", () => {
         fact_uid: "2000000001",
         collection_uid: "600",
       });
-      // null asks to make the fact global (admins only): "0" no longer does (#32)
       await updateFact(client, {
         fact_uid: "2000000001",
         collection_uid: null,
@@ -1488,6 +1513,23 @@ describe("PortalGateway", () => {
       const calls = (archivistClient.updateFact as jest.Mock).mock.calls;
       expect(calls[0][0].collection_uid).toBe("600");
       expect(calls[1][0].collection_uid).toBeNull();
+    });
+
+    it("sends an updated fact to its environment, wrapped as data", async () => {
+      const client = createClient("socket-update-broadcast");
+      setConnectedClient(client, { environmentId: "env-1" });
+      const emit = jest.fn();
+      gateway.server = { to: jest.fn(() => ({ emit })) } as any;
+      const updatedFact = { fact_uid: "1", full_definition: "x" };
+      (archivistClient.updateFact as jest.Mock).mockResolvedValueOnce({
+        success: true,
+        updatedFact,
+      });
+
+      await updateFact(client, updatedFact);
+
+      expect(gateway.server.to).toHaveBeenCalledWith("env:env-1");
+      expect(emit).toHaveBeenCalledWith("fact:updated", { data: updatedFact });
     });
 
     it("surfaces an Archivist denial as a forbidden error, with no broadcast", async () => {
@@ -1509,10 +1551,6 @@ describe("PortalGateway", () => {
     });
   });
 
-  // =====================================================
-  // Task 6: handleEntityCollectionsGet enforcement tests
-  // =====================================================
-
   it("passes visibleCollections to getEntityCollections", async () => {
     const client = createClient("socket-collections-ok");
     setConnectedClient(client, { visibleCollections: ["101", "202"] });
@@ -1523,7 +1561,6 @@ describe("PortalGateway", () => {
     );
 
     expect(response.success).toBe(true);
-    // and the caller's scope, so Archivist marks what they may write (#1102)
     expect(archivistClient.getEntityCollections).toHaveBeenCalledWith(
       true,
       ["101", "202"],
@@ -1579,6 +1616,30 @@ describe("PortalGateway", () => {
     ]);
   });
 
+  it("marks the caller's own and default collections on the plain collection list too", async () => {
+    const client = createClient("socket-collections-plain");
+    setConnectedClient(client, {
+      visibleCollections: ["11", "202", "303"],
+      ownedCollections: ["11", "303"],
+    });
+    archivistClient.getEntityCollections.mockResolvedValueOnce([
+      { uid: "11" },
+      { uid: "202" },
+      { uid: "303" },
+    ]);
+
+    const response = await gateway.handleGetCollections(
+      client as any,
+      createMessage({ userId: 7 }),
+    );
+
+    expect(response.data).toEqual([
+      { uid: "11", isOwned: true, isDefault: true },
+      { uid: "202", isOwned: false, isDefault: false },
+      { uid: "303", isOwned: true, isDefault: false },
+    ]);
+  });
+
   it("blocks getEntityCollections when session has no visible collections", async () => {
     const client = createClient("socket-collections-denied");
     setConnectedClient(client, { visibleCollections: [] });
@@ -1594,10 +1655,6 @@ describe("PortalGateway", () => {
     );
     expect(archivistClient.getEntityCollections).not.toHaveBeenCalled();
   });
-
-  // =====================================================
-  // #1326: only an admin may define, update or remove a method
-  // =====================================================
 
   describe("method authoring (#1326, #1327)", () => {
     const ADMIN_REQUIRED = "Admin access required";
@@ -1772,10 +1829,6 @@ describe("PortalGateway", () => {
       expect(response.error).toContain(ADMIN_REQUIRED);
     });
   });
-
-  // =====================================================
-  // #1045: delete paths require auth and forward the session's delete scope
-  // =====================================================
 
   describe("delete authorization (#1045)", () => {
     const DENIED = "Delete denied: your privileges do not permit this deletion";
@@ -2057,8 +2110,6 @@ describe("PortalGateway", () => {
         });
       });
 
-      // Nothing can be confirmed past a refusal since #1073, so a client's
-      // `confirmReferences` is not passed on.
       it("passes the caller's scope through, and no confirmation", async () => {
         const client = createClient("socket-coll-empty");
         setConnectedClient(client, {
@@ -2336,14 +2387,7 @@ describe("PortalGateway", () => {
     });
   });
 
-  // Every environment change made through this socket is a person acting in
-  // Viewfinder, and Portal says so: origin "user", stamped by Portal and never
-  // read from the payload — the mirror of the agent's REST routes, which stamp
-  // "agent". Before this, Viewfinder's changes carried no origin at all, which
-  // consumers must read as unknown, not as the user.
   describe("environment changes are attributed to the user", () => {
-    // Each payload also claims origin "agent": a client must not be able to
-    // label its changes as someone else's.
     const cases: Array<[string, string, Record<string, any>]> = [
       [
         "handleSelectEntity",
@@ -2631,7 +2675,6 @@ describe("PortalGateway", () => {
         .mockResolvedValue({ outcome: "written" });
     });
 
-    /** The three method calls, each with the payload extras given. */
     const run = (client: any, extra: Record<string, unknown> = {}) =>
       Promise.all([
         gateway.handleMethodInvoke(
@@ -2865,6 +2908,22 @@ describe("PortalGateway", () => {
         createMessage({ userId: 999, query: "? > 1146 > 730044" }),
       );
 
+      expect(prismClient.validateGelQuery).toHaveBeenCalledWith({
+        userId: "7",
+        query: "? > 1146 > 730044",
+      });
+    });
+
+    it("checks a GEL query for a session with no collections", async () => {
+      const client: any = createClient("socket-validate-no-collections");
+      setConnectedClient(client, { visibleCollections: [] });
+
+      const response = await gateway.handleValidateGelQuery(
+        client,
+        createMessage({ query: "? > 1146 > 730044" }),
+      );
+
+      expect(response.success).toBe(true);
       expect(prismClient.validateGelQuery).toHaveBeenCalledWith({
         userId: "7",
         query: "? > 1146 > 730044",
@@ -3339,8 +3398,6 @@ describe("PortalGateway", () => {
       expect(prismClient.isSetupComplete).not.toHaveBeenCalled();
     });
   });
-  // #32: the session's scope and every UID are text. Each case here was a
-  // silent failure: no error, just nothing found or the wrong environment.
   describe("UIDs are text (#32)", () => {
     it("unloads a cone in the session's environment, a UUID never turned into a number", async () => {
       const client = createClient("socket-unload-cone-env");
@@ -3359,7 +3416,6 @@ describe("PortalGateway", () => {
       const call = (apertureClient.unloadSubtypesCone as jest.Mock).mock
         .calls[0];
       expect(call[1]).toBe("730044");
-      // Number() made it NaN, and Aperture fell back to the default one
       expect(call[2]).toBe("2f6fc924-6e6c-4b0c-bf83-c298b2e5cf41");
     });
 
