@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import {
   CREATE_DENIED_MESSAGE,
+  definitionRefusedMessage,
   unavailableMessage,
 } from "@relica/websocket-contracts";
 import {
@@ -374,6 +375,19 @@ describe("describeFactCreate (#1102)", () => {
     })();
     expect(refusal).toBeInstanceOf(UnprocessableEntityException);
     expect((refusal as Error).message).toBe("1000000001 is unavailable");
+  });
+
+  it("answers a refused definition as 422 with its message", () => {
+    const message = definitionRefusedMessage('"widget" is public.');
+    const refusal = (() => {
+      try {
+        return rethrowDenial(new Error(message));
+      } catch (error) {
+        return error;
+      }
+    })();
+    expect(refusal).toBeInstanceOf(UnprocessableEntityException);
+    expect((refusal as Error).message).toBe(message);
   });
 
   it("passes on any other error unchanged", () => {

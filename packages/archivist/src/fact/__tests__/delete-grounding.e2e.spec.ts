@@ -167,27 +167,17 @@ describe("deleting a last defining fact — E2E (#810)", () => {
 
   it("lets a duplicate row go", async () => {
     const thingummy = await kindOf("thingummy");
-    // The same supertype again, written by a caller who sees only `hidden`
-    // (the duplicate rule looks only where the writer can see).
-    const [copy] = await factService
-      .submitBinaryFacts(
-        [
-          {
-            lh_object_uid: thingummy.uid,
-            lh_object_name: name("thingummy"),
-            rel_type_uid: "1146",
-            rel_type_name: "is a specialization of",
-            rh_object_uid: PHYSICAL_OBJECT,
-            collection_uid: hidden,
-          },
-        ],
-        {
-          visibleCollections: [hidden],
-          writableCollections: [hidden],
-          isAdmin: false,
-        },
-      )
-      .then((r: any) => r.facts);
+    const {
+      rows: [copy],
+    } = await pgPool.query(
+      // e2e-policy-exception: a duplicate fact (#810 refuses writing one) is the scenario under test
+      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid,
+         rel_type_name, rh_object_uid, collection_uid)
+       VALUES (nextval('fact_uid_seq')::text, $1, $2, '1146',
+         'is a specialization of', $3, $4)
+       RETURNING fact_uid`,
+      [thingummy.uid, name("thingummy"), PHYSICAL_OBJECT, hidden],
+    );
     await mintIndividual(factService, {
       name: name("my thingummy"),
       kindUid: thingummy.uid,

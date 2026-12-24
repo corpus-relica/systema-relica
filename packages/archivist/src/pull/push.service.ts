@@ -120,15 +120,19 @@ export class PushService {
       }
     }
 
-    await this.factService.assertCreatesAllowed(
-      draftsWithFlags.filter((draft) => draft.isNew),
-      scope,
-      { introduced },
-    );
+    const creating = draftsWithFlags.filter((draft) => draft.isNew);
+    await this.factService.assertCreatesAllowed(creating, scope, {
+      introduced,
+    });
     const updates = draftsWithFlags
       .filter((draft) => !draft.isNew)
       .map(({ isNew, ...draft }) => draft);
-    await this.factService.assertUpdatesAllowed(updates, scope, introduced);
+    await this.factService.assertUpdatesAllowed(
+      updates,
+      scope,
+      introduced,
+      creating,
+    );
     const change = await this.factService.assertUpdatesKeepGrounded(
       updates,
       scope,

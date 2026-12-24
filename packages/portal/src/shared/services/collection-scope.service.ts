@@ -11,6 +11,7 @@ import { ArchivistSocketClient } from "@relica/websocket-clients";
 import {
   DeleteScope,
   isDenialMessage,
+  isDefinitionRefusedMessage,
   isUnavailableMessage,
 } from "@relica/websocket-contracts";
 import { isUid, type Uid } from "@relica/types";
@@ -96,14 +97,19 @@ export function ownedBesidesDefault(session: {
 
 /**
  * Rethrows Archivist's error as the REST answer it means, with its message: a
- * denial (`isDenialMessage`) as 403, a fact naming a thing the caller can't see
- * (`isUnavailableMessage`) as 422. Rethrows anything else unchanged.
+ * denial (`isDenialMessage`) as 403; a fact naming an entity the caller can't
+ * see (`isUnavailableMessage`), or an admin's refused definition
+ * (`isDefinitionRefusedMessage`), as 422. Rethrows anything else unchanged.
  */
 export function rethrowDenial(error: unknown): never {
   if (error instanceof Error && isDenialMessage(error.message)) {
     throw new ForbiddenException(error.message);
   }
-  if (error instanceof Error && isUnavailableMessage(error.message)) {
+  if (
+    error instanceof Error &&
+    (isUnavailableMessage(error.message) ||
+      isDefinitionRefusedMessage(error.message))
+  ) {
     throw new UnprocessableEntityException(error.message);
   }
   throw error;

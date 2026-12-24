@@ -1,6 +1,9 @@
 import Redis from "ioredis";
 import { Pool } from "pg";
-import { DELETE_DENIED_MESSAGE } from "@relica/websocket-contracts";
+import {
+  CREATE_DENIED_MESSAGE,
+  DELETE_DENIED_MESSAGE,
+} from "@relica/websocket-contracts";
 import {
   defineFixtureMethod,
   e2ePool,
@@ -16,24 +19,6 @@ import {
 } from "../../../test/e2e/method-services";
 import { Uid } from "@relica/types";
 
-/**
- * Platform: changing a supertype or a classification in one run (#1262),
- * through fixture methods whose bodies are the ones `changeSupertype` and
- * `reclassify` ship with (migration 016): the new fact first, then the old
- * one deleted, then `endsGrounded`. What this pins is the platform under
- * that shape: the asserts, `definitionOr`/`carriedPartial`/`carriedFull`,
- * add-then-delete of a 1146 in one transaction, and the taxonomy caches
- * afterwards. Whether the real methods behave is a content check.
- *
- * The old-fact query is exact in EVERY slot (`=$self > =1146 > =$from`, block
- * form): a kind given as a UID otherwise matches its subtypes too, so
- * `poodle > 1146 > dog` would also find `mini > 1146 > poodle`, and the
- * deprecate loop would delete the subtype's own supertype fact.
- *
- * Fixture (all ⊂ physical object): fx_animal; fx_dog, fx_toy, fx_cat ⊂
- * fx_animal; fx_poodle ⊂ fx_dog ("that has curly fur"); fx_mini ⊂ fx_poodle;
- * a role fx_barker ⊂ role. The methods are mounted on fx_animal.
- */
 describe("changing a supertype or classification — platform E2E (#1262)", () => {
   let pgPool: Pool;
   let redis: Redis;
@@ -86,7 +71,6 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
     "return $newClassFact",
   ].join("\n");
 
-  // Deletes a supertype and adds nothing: only endsGrounded stands in the way.
   const UNGROUND = [
     "let $self = $entityUid.$entityName",
     "let $from = $fromUid.$fromName",
@@ -114,7 +98,6 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
       })
     ).uid;
 
-  /** As the owner of `mine` (their default), seeing both collections. */
   const invoke = (uid: Uid, method: string, params: Record<string, unknown>) =>
     s.runtime.invoke(uid, method, params, [mine, other], mine, mine);
 
@@ -196,7 +179,6 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
     });
   }, 60000);
 
-  // No data cleanup: the clone is dropped after the file.
   afterAll(async () => {
     await s?.graphService.onModuleDestroy();
     redis?.disconnect();
@@ -330,16 +312,52 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
       expect((await supertypeFacts(spaniel)).map((f) => f.to)).toEqual([dog]);
     }, 30000);
 
-    it("rolls the new fact back when the old one can't be deleted", async () => {
-      // Defined in a collection the caller sees but doesn't own.
+    it("refuses the new fact of a public kind the caller may not define", async () => {
       const husky = await kind("fx_husky", dog, { collectionUid: other });
 
       await expect(
         changeSupertype(husky, { fromUid: dog, toUid: toy }),
-      ).rejects.toThrow(DELETE_DENIED_MESSAGE);
+      ).rejects.toThrow(CREATE_DENIED_MESSAGE);
 
       expect(await supertypeFacts(husky)).toEqual([
         expect.objectContaining({ to: dog, collection: other }),
+      ]);
+    }, 30000);
+
+    it("rolls the new fact back when the old one can't be deleted", async () => {
+      const [{ uid: collectionKind }] = (
+        await pgPool.query(
+          "SELECT lh_object_uid AS uid FROM facts WHERE lh_object_name = 'personal collection of facts' AND rel_type_uid = '1146'",
+        )
+      ).rows;
+      const { uid: someonesPrivate } = await mintIndividual(s.factService, {
+        name: "fx_someone's facts",
+        kindUid: collectionKind,
+      });
+      const malamute = await kind("fx_malamute", animal);
+      await insertFacts(s.factService, [
+        {
+          lh_object_uid: malamute,
+          rel_type_uid: "1146",
+          rh_object_uid: dog,
+          collection_uid: someonesPrivate,
+        },
+      ]);
+
+      await expect(
+        s.runtime.invoke(
+          malamute,
+          "fx_changeSupertype",
+          { fromUid: dog, toUid: toy },
+          [mine, other, someonesPrivate],
+          mine,
+          mine,
+        ),
+      ).rejects.toThrow(DELETE_DENIED_MESSAGE);
+
+      expect(await supertypeFacts(malamute)).toEqual([
+        expect.objectContaining({ to: animal, collection: mine }),
+        expect.objectContaining({ to: dog, collection: someonesPrivate }),
       ]);
     }, 30000);
 
@@ -356,16 +374,10 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
   });
 
   describe("a thing in no category (#1262)", () => {
-    // fx_upper sits directly under "anything", like an upper-ontology kind:
-    // its lineage reaches no quintessential root. Methods mounted on it (or
-    // on "anything") must still dispatch to it, its subtypes and their
-    // individuals.
     let upper: Uid;
 
     beforeAll(async () => {
       upper = await kind("fx_upper", ANYTHING);
-      // A kind is sent its kind-side methods, an individual its
-      // individual-side ones (#1304): one of each.
       await defineFixtureMethod(s.author, {
         name: "fx_whoAmI",
         kindUid: upper,
@@ -499,7 +511,6 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
     }, 30000);
 
     it("leaves a classification under a subtype of the old kind alone", async () => {
-      // Without `=$from`, `max > 1225 > dog` would also match the beagle one.
       const beagle = await kind("fx_beagle2", dog);
       const max = await individual("fx Max", dog);
       await insertFacts(s.factService, [
@@ -524,7 +535,6 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
       await expect(
         invoke(spot, "fx_reclassify", { fromKindUid: dog, newKindUid: barker }),
       ).rejects.toThrow(/is a role: an individual keeps its category/);
-      // #1338: an aspect would belong to nothing
       await expect(
         invoke(spot, "fx_reclassify", {
           fromKindUid: dog,

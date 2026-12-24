@@ -65,6 +65,7 @@ import {
   DeleteScope,
   ADMIN_REQUIRED_MESSAGE,
   isDenialMessage,
+  isDefinitionRefusedMessage,
   isUnavailableMessage,
 } from "@relica/websocket-contracts";
 import type {
@@ -340,9 +341,9 @@ export class PortalGateway extends BaseGateway {
   }
 
   /**
-   * Answers what the call answers. A denial is thrown as forbidden, and a fact
-   * naming an entity the caller can't see as a bad request, each with its
-   * message.
+   * Answers what the call answers. A denial is thrown as forbidden; a fact
+   * naming an entity the caller can't see, or an admin's refused definition, as
+   * a bad request, each with its message.
    */
   private async forwardDenial<T>(call: () => Promise<T>): Promise<T> {
     try {
@@ -351,7 +352,11 @@ export class PortalGateway extends BaseGateway {
       if (error instanceof Error && isDenialMessage(error.message)) {
         throw WebSocketErrors.forbidden(error.message);
       }
-      if (error instanceof Error && isUnavailableMessage(error.message)) {
+      if (
+        error instanceof Error &&
+        (isUnavailableMessage(error.message) ||
+          isDefinitionRefusedMessage(error.message))
+      ) {
         throw WebSocketErrors.badRequest(error.message);
       }
       if (error instanceof CollectionCallerRefusal) {

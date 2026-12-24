@@ -85,6 +85,11 @@ import {
   assertPublicationAllowed,
   PublicationFact,
 } from "./publication-access";
+import {
+  assertDefinitionsAllowed,
+  definitionMadeBy,
+  WrittenFact,
+} from "./definition-access";
 import { startOfValidity, statedTimestamp } from "./start-of-validity";
 import { relationTreeOf } from "./relation-tree";
 import { ValidationService } from "../validation/validation.service";
@@ -565,14 +570,17 @@ export class FactService {
 
   /**
    * Throws unless the caller may make this change to a fact they may edit: it
-   * publishes nothing they may not publish, and names nothing new that they
-   * can't see.
+   * publishes nothing they may not publish, defines nothing they may not
+   * define, and names nothing new that they can't see. If it makes a
+   * definition, they must see both its ends. `creating` lists the new facts of
+   * the same write.
    */
   private async assertUpdateAllowed(
     storedFact: StoredFactRow,
     set: Record<string, unknown>,
     scope: DeleteScope | null,
     introduced: readonly Uid[],
+    creating: readonly WrittenFact[] = [],
   ): Promise<void> {
     await assertPublicationAllowed(
       this.run,
@@ -580,23 +588,41 @@ export class FactService {
       scope,
       () => new UpdateDeniedError(),
     );
+    const news = { introduced, newIn: [] };
+    const definition = definitionMadeBy(storedFact as Record<string, any>, set);
+    await assertDefinitionsAllowed(
+      this.run,
+      definition ? [definition] : [],
+      scope,
+      () => new UpdateDeniedError(),
+      { ...news, alongside: creating },
+    );
     await assertThingsAvailable(
       this.run,
-      [newlyNamed(storedFact as Record<string, any>, set)],
+      [
+        {
+          ...newlyNamed(storedFact as Record<string, any>, set),
+          ...(definition && {
+            lh_object_uid: definition.lh_object_uid,
+            rh_object_uid: definition.rh_object_uid,
+          }),
+        },
+      ],
       scope,
-      { introduced, newIn: [] },
+      news,
     );
   }
 
   /**
    * Throws if the caller may not make one of these updates. Facts they can't
-   * see are passed over. `introduced` lists the things the same write has just
-   * made.
+   * see are passed over. `introduced` lists the entities the same write has
+   * just made, and `creating` its new facts.
    */
   async assertUpdatesAllowed(
     updates: Array<{ fact_uid: Uid } & Record<string, unknown>>,
     scope: DeleteScope | null,
     introduced: readonly Uid[] = [],
+    creating: readonly WrittenFact[] = [],
   ): Promise<void> {
     if (scope === null) return;
     for (const { fact_uid, ...changes } of updates) {
@@ -616,6 +642,7 @@ export class FactService {
         columnsToWrite(storedFact, changes),
         scope,
         introduced,
+        creating,
       );
     }
   }
@@ -1050,12 +1077,14 @@ export class FactService {
 
   /**
    * Throws unless the caller may write every one of these facts into its
-   * collection, and may make public any collection they publish. A null `scope`
+   * collection, may make public any collection they publish, and may define any
+   * entity they define. `news` says what the write itself makes. A null `scope`
    * always passes.
    */
   async assertMayStore(
     facts: Array<PublicationFact & { collection_uid?: Uid | null }>,
     scope: DeleteScope | null,
+    news: WriteNews = {},
   ): Promise<void> {
     assertCreateAccess(facts, scope);
     await assertPublicationAllowed(
@@ -1064,20 +1093,26 @@ export class FactService {
       scope,
       () => new CreateDeniedError(),
     );
+    await assertDefinitionsAllowed(
+      this.run,
+      facts,
+      scope,
+      () => new CreateDeniedError(),
+      news,
+    );
   }
 
   /**
    * The check every new fact goes through. Throws unless the caller may store
-   * and publish each of these facts (assertMayStore) and can see everything
-   * they name. `news` says what the write itself makes. A null `scope` always
-   * passes.
+   * each of these facts (assertMayStore) and can see everything they name.
+   * `news` says what the write itself makes. A null `scope` always passes.
    */
   async assertCreatesAllowed(
     facts: Array<PublicationFact & { collection_uid?: Uid | null }>,
     scope: DeleteScope | null,
     news: WriteNews = {},
   ): Promise<void> {
-    await this.assertMayStore(facts, scope);
+    await this.assertMayStore(facts, scope, news);
     await assertThingsAvailable(
       this.run,
       facts as Array<Record<string, unknown>>,

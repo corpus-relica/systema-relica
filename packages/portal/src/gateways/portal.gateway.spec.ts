@@ -804,6 +804,47 @@ describe("PortalGateway", () => {
       });
     });
 
+    it("a fact create and a fact update refused as a definition answer a bad request with the message", async () => {
+      const client = createClient("socket-definition");
+      withUser(client);
+      const refusal = new Error('Definition refused: "widget" is public.');
+      (archivistClient.createFact as jest.Mock).mockRejectedValueOnce(refusal);
+      (archivistClient.updateFact as jest.Mock).mockRejectedValueOnce(refusal);
+
+      const answers = [
+        await gateway.handleFactCreate(
+          client as any,
+          createMessage(
+            { collection_uid: "500" },
+            "fact-create-definition",
+            "fact/create",
+          ),
+        ),
+        await gateway.handleFactUpdate(
+          client as any,
+          createMessage(
+            { fact_uid: "1", rel_type_uid: "1146" },
+            "fact-update-definition",
+            "fact/update",
+          ),
+        ),
+      ];
+
+      for (const answer of answers) {
+        expect(answer.success).toBe(false);
+        expect(answer.error).toBe(refusal.message);
+      }
+      await expect(
+        (gateway as any).forwardDenial(async () => {
+          throw refusal;
+        }),
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        statusCode: 400,
+        message: refusal.message,
+      });
+    });
+
     it("fact:validate sends the session's collections and ignores any in the request", async () => {
       const client = createClient("socket-validate");
       withUser(client);

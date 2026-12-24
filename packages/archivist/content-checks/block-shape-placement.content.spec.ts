@@ -42,6 +42,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
   let redis: Redis;
   let s: MethodServices;
   let collectionUid: Uid;
+  let visible: Uid[];
 
   const PHYSICAL_OBJECT = "730044";
   const SHAPE = "550256";
@@ -96,7 +97,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
       target,
       method,
       params,
-      [collectionUid],
+      visible,
       collectionUid,
       collectionUid,
     );
@@ -162,6 +163,10 @@ describe("Block shapes and placements — content check (#1395)", () => {
     }
 
     collectionUid = await pickCollection(pgPool);
+    visible = [
+      ...(await s.entityRetrieval.getPublicCollectionUids()),
+      collectionUid,
+    ];
 
     room = (
       await mintKind(s.factService, {

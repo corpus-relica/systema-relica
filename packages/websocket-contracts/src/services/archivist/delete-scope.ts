@@ -121,6 +121,23 @@ export function isUnavailableMessage(message: unknown): boolean {
   );
 }
 
+const DEFINITION_REFUSED = "Definition refused: ";
+
+/**
+ * The refusal of an admin's fact that would define an entity against the rules
+ * for public entities: `reason` says which rule and names only what the admin
+ * sees. Not a denial (`isDenialMessage`): Portal answers it as 422. Anyone else
+ * is answered with a denial.
+ */
+export function definitionRefusedMessage(reason: string): string {
+  return `${DEFINITION_REFUSED}${reason}`;
+}
+
+/** Whether `message` is a `definitionRefusedMessage`. */
+export function isDefinitionRefusedMessage(message: unknown): boolean {
+  return typeof message === "string" && message.startsWith(DEFINITION_REFUSED);
+}
+
 /**
  * Whether `message` is one of Archivist's denials: the opaque ones, the
  * admin refusal, or an update denial naming a visible collection.
