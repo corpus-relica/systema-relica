@@ -19,6 +19,7 @@ import { FactHandlers } from "../../websocket/handlers/fact.handlers";
 const PHYSICAL_OBJECT = "730044";
 const RELATION = "2850";
 const CLASSIFIED = "1225";
+const PART_OF = "1190";
 const SYNONYM = "1981";
 const NOBODY = "1999999999";
 const HERS = /fx alice/i;
@@ -50,6 +51,15 @@ describe("a refusal names only what the caller can see, E2E (#183)", () => {
       })
     ).uid;
 
+  const aWhole = async () =>
+    (
+      await mintIndividual(s.factService, {
+        name: "fx whole",
+        kindUid: kind,
+        collectionUid: bobs,
+      })
+    ).uid;
+
   const base = async (): Promise<Row> => ({
     lh_object_uid: bobsThing,
     lh_object_name: "fx Bob's thing",
@@ -67,7 +77,18 @@ describe("a refusal names only what the caller can see, E2E (#183)", () => {
       right: ["rh_object_uid", "rh_object_name"],
       "validity context": ["valid_ctx_uid", "valid_ctx_name"],
     }[place];
-    return { ...(await base()), [uidColumn]: uid, [nameColumn]: name };
+    const partOfAWhole = {
+      rel_type_uid: PART_OF,
+      rel_type_name: "",
+      rh_object_uid: await aWhole(),
+      rh_object_name: "fx whole",
+    };
+    return {
+      ...(await base()),
+      ...(place === "left" && partOfAWhole),
+      [uidColumn]: uid,
+      [nameColumn]: name,
+    };
   };
 
   const settled = async (work: Promise<unknown>) => {
@@ -168,9 +189,7 @@ describe("a refusal names only what the caller can see, E2E (#183)", () => {
       }
     }
     const filledIn = await checks[check]({
-      ...(await base()),
-      lh_object_uid: labelled,
-      lh_object_name: "",
+      ...(await naming("left", labelled, "")),
       rh_object_name: "x",
     });
     expect(JSON.stringify(filledIn)).not.toMatch(HERS);

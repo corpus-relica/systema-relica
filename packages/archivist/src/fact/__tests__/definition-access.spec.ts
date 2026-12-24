@@ -446,6 +446,8 @@ describe("who may define a public entity (#178)", () => {
     expect(await answerOf([sent], defined, admin)).toContain(
       `"public name" is public`,
     );
+    const nameless = [row(X, PUBLIC, { name: "" }), row(P, PUBLIC)];
+    expect(await answerOf([sent], nameless, admin)).toContain(`${X} is public`);
   });
 
   it("says in a method that the library is read-only", async () => {
